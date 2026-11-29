@@ -1,0 +1,231 @@
+# TutorTrack
+
+Personal app for private tutoring. You (the **moderator**) create accounts for
+your students and their parents, schedule sessions, track prepaid session
+packages, publish homework, and approve the photos students send back.
+
+The **server** runs on one PC. The **Android and iOS apps** connect to it over
+the local network.
+
+```
+workspace/
+├─ docs/API.md        # full API contract (read this before changing the server)
+├─ server/            # Node + Express + SQLite API (runs on the "server PC")
+└─ mobile/            # Expo / React Native app (Android + iOS)
+```
+
+## How it works
+
+| Role | What they get |
+|------|----------------|
+| **Moderator** (you) | Everything: create student/parent accounts, link them, plan sessions, record payments, assign homework, approve/reject the photos students send. |
+| **Student** | Sees their sessions and homework, receives a reminder every day at 19:00 until they upload a photo of the finished work, then waits for your approval. |
+| **Parent** | Follows their children's sessions and homework, and is notified as soon as **2 sessions** remain on the prepaid package. |
+
+Notifications are stored in-app and delivered through **Expo Push
+Notifications** (no FCM/APNs keys to manage). The server also runs two
+scheduled jobs:
+
+- **19:00** — homework reminder for every student whose homework is still `assigned`.
+- **19:05** — payment warning for every parent whose child has ≤ 2 sessions left.
+
+Times use the server's timezone (`TZ`, default `Africa/Casablanca`).
+
+---
+
+## 1. Server (on the PC that stays on)
+
+```bash
+cd server
+npm install
+cp .env.example .env        # Windows: copy .env.example .env
+npm run bootstrap           # creates the moderator account (see below)
+npm run dev                 # http://localhost:4000
+```
+
+Production:
+
+```bash
+npm run build
+npm start
+```
+
+### Create the moderator account
+
+```bash
+npm run bootstrap -- --email you@example.com --password "secret" --name "Amine Touihri"
+```
+
+or set `MODERATOR_EMAIL`, `MODERATOR_PASSWORD`, `MODERATOR_NAME` in `.env`.
+The script is idempotent — running it twice does nothing the second time.
+
+### Configuration (`.env`)
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `PORT` | `4000` | HTTP port |
+| `JWT_SECRET` | dev fallback | **Change this.** Signs login tokens |
+| `DB_PATH` | `./data/tutortrack.db` | SQLite file (one file, easy to back up) |
+| `PUBLIC_BASE_URL` | auto | Public URL used in photo links — set it to `http://<server-ip>:4000` |
+| `EXPO_ACCESS_TOKEN` | empty | Optional. Only needed for Expo's *legacy* push service; the current push API works without it |
+| `TZ` | `Africa/Casablanca` | Timezone for the 19:00 / 19:05 jobs |
+| `PAYMENT_THRESHOLD` | `2` | Sessions left before a parent is warned |
+
+### Find the IP address the phones will use
+
+Windows:
+
+```powershell
+ipconfig | Select-String "IPv4"
+```
+
+Linux/macOS: `hostname -I` or `ip addr`.
+
+Let the port through the firewall (Windows, run as administrator):
+
+```powershell
+netsh advfirewall firewall add rule name="TutorTrack" dir=in action=allow protocol=TCP localport=4000
+```
+
+### Keep it running
+
+**Windows (Task Scheduler)** — run `npm start` at logon:
+
+```
+schtasks /create /tn "TutorTrack" /sc onlogon /rl highest /tr "cmd /c cd C:\tutortrack\server && npm start"
+```
+
+**Linux (systemd)** — `/etc/systemd/system/tutortrack.service`:
+
+```ini
+[Unit]
+Description=TutorTrack server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/tutortrack/server
+ExecStart=/usr/bin/node dist/index.js
+Environment=NODE_ENV=production
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl enable --now tutortrack
+```
+
+---
+
+## 2. Mobile app (Android + iOS)
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+Scan the QR code with **Expo Go** to try it immediately (push notifications
+need a real build — see below).
+
+**Point the app at your server**: open the app → *Profile* → *Server* → enter
+`http://<server-ip>:4000/api`. The address is stored on the device, so you can
+change it without rebuilding.
+
+### Build the Android APK
+
+```bash
+cd mobile
+npx eas build --platform android --profile preview
+```
+
+You need a free Expo account (`npx eas login`) and, for a real APK, an EAS
+project (`npx eas init`). The preview build is a normal `.apk` you can install
+by sideloading — no Play Store needed.
+
+Without an Expo account you can also build locally with the Android SDK:
+`npx expo run:android --variant release`.
+
+### Build the iOS app
+
+iOS builds need a Mac (Xcode) or Expo's cloud build:
+
+```bash
+npx eas build --platform ios --profile preview
+```
+
+The cloud build produces an `.ipa` you can install on your own devices with
+Apple Developer tools. To publish on the App Store you need a paid Apple
+Developer account ($99/year) — a personal team account works for sideloading
+onto your own iPhones and iPads.
+
+### Push notifications
+
+`expo-notifications` uses Expo's push service, so no APNs/FCM setup. It needs
+a **development build** (not Expo Go) on Android — Expo Go cannot receive
+remote push on Android since SDK 53.
+
+The app asks for permission on first use; the token is stored on the account
+and the server sends through it. Enable it from *Profile → Notifications*.
+
+---
+
+## 3. Day-to-day use
+
+**As the teacher**
+
+1. *Profile → Server* — point the app at your PC.
+2. *Home → Manage students* — create a student, then create their parent and
+   link them (or pick the parent when creating the student).
+3. *Home → Schedule a session* — subject, date, duration.
+4. *Home → Record a payment* — amount and how many sessions it covers.
+5. *Home → Assign homework* — title, instructions, optional due date.
+6. *Homework tab* — open a submitted item, look at the photos, then
+   **Approve** or **Ask to redo** (with a comment).
+
+**As the student** — open the app, read the homework, take a photo of the
+work (camera or gallery), send it, wait for approval. A reminder arrives
+every evening at 19:00 until the work is sent.
+
+**As the parent** — see the children's sessions and remaining balance; a
+notification arrives when only 2 sessions are left.
+
+---
+
+## 4. Design
+
+The UI follows the local Apple **design** skill: real Liquid Glass
+(`expo-glass-effect`, native on iOS 26+ with a blurred fallback elsewhere),
+SF Symbols on iOS with Material Symbols on Android (`expo-symbols`, including
+the bounce/pulse/scale symbol effects), Apple's system colours and text styles
+with native tracking, and SwiftUI spring semantics translated to React Native
+(`src/theme/motion.ts` computes stiffness/damping from `response` and
+`dampingFraction` the same way SwiftUI does).
+
+Interface language is **French by default with an English toggle**
+(*Profile → Language*).
+
+---
+
+## 5. Development commands
+
+```bash
+# server
+cd server
+npm run typecheck   # tsc --noEmit
+npm run smoke       # end-to-end API test on a temporary database
+npm run bootstrap   # create the moderator account
+
+# app
+cd mobile
+npx tsc --noEmit    # typecheck
+npx expo start      # dev server
+npx expo export --platform web   # bundle check
+```
+
+## 6. API
+
+Full contract: [`docs/API.md`](docs/API.md). All endpoints live under
+`/api`; everything except `POST /api/auth/login` and `GET /api/health`
+needs `Authorization: Bearer <token>`.
