@@ -234,7 +234,7 @@ homeworkRouter.post(
     const uploadedAt = nowIso();
     const photos: HomeworkPhoto[] = [];
     for (const file of files) {
-      const url = publicFileUrl(file.filename);
+      const url = publicFileUrl(file.filename, req);
       const result = run(
         'INSERT INTO homework_photos (homework_id, file_name, uploaded_at, url) VALUES (?, ?, ?, ?)',
         id,

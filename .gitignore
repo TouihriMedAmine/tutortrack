@@ -7,3 +7,7 @@ uploads/
 .env
 *.log
 .DS_Store
+
+# Local build scratch
+.deploy/
+deploy-artifact/

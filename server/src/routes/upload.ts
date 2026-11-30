@@ -11,5 +11,5 @@ export const uploadRouter = Router();
 uploadRouter.post('/upload', requireAuth, uploadImages.single('file'), (req, res) => {
   const file = req.file;
   if (!file) throw new HttpError(400, 'A file is required (form field name: "file")');
-  res.status(201).json({ url: publicFileUrl(file.filename) });
+  res.status(201).json({ url: publicFileUrl(file.filename, req) });
 });

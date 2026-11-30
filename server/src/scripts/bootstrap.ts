@@ -1,40 +1,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { hashPassword } from '../auth.js';
-import { findUserByEmail, nowIso } from '../helpers.js';
-import { run } from '../db.js';
+import { ensureModerator, type ModeratorInput } from '../moderator.js';
 
-export interface ModeratorInput {
-  email: string;
-  password: string;
-  name: string;
-}
-
-export interface EnsureModeratorResult {
-  created: boolean;
-  id: number;
-}
-
-/**
- * Creates the first `moderator` account. Idempotent: an existing account with
- * the same email is left untouched.
- */
-export function ensureModerator(input: ModeratorInput): EnsureModeratorResult {
-  const existing = findUserByEmail(input.email);
-  if (existing) return { created: false, id: existing.id };
-
-  const result = run(
-    'INSERT INTO users (email, password_hash, full_name, role, phone, locale, push_token, archived, created_at) VALUES (?, ?, ?, ?, NULL, ?, NULL, 0, ?)',
-    input.email,
-    hashPassword(input.password),
-    input.name,
-    'moderator',
-    'fr',
-    nowIso(),
-  );
-  return { created: true, id: result.lastInsertRowid };
-}
+export type { ModeratorInput, EnsureModeratorResult } from '../moderator.js';
+export { ensureModerator } from '../moderator.js';
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag);

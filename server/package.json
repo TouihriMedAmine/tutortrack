@@ -9,8 +9,9 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/index.js",
+    "start": "node deploy/launch.mjs",
     "bootstrap": "tsx src/scripts/bootstrap.ts",
+    "bootstrap:prod": "node deploy/launch.mjs dist/scripts/bootstrap.js",
     "typecheck": "tsc --noEmit",
     "smoke": "tsx src/scripts/smoke.ts"
   },
