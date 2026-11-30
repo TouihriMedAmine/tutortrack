@@ -151,7 +151,7 @@ export default function ProfileScreen() {
         <Field
           label={t('auth.serverTitle')}
           hint={t('auth.serverHelp')}
-          placeholder="http://192.168.1.10:4000/api"
+          placeholder="https://tutortrack.enzonic.dev/api"
           value={serverDraft}
           onChangeText={setServerDraft}
           autoCapitalize="none"

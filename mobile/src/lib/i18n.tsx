@@ -45,7 +45,7 @@ const fr = {
   'auth.invalid': 'E-mail ou mot de passe incorrect.',
   'auth.network': 'Serveur injoignable. Vérifiez l’adresse du serveur.',
   'auth.serverTitle': 'Serveur',
-  'auth.serverHelp': 'Adresse du serveur sur votre PC (LAN).',
+  'auth.serverHelp': 'Adresse de l’API TutorTrack (par défaut : tutortrack.enzonic.dev).',
   'auth.needAccount': 'Pas encore de compte ? Demandez-le à votre professeur.',
 
   'tabs.home': 'Accueil',
@@ -220,7 +220,7 @@ const en: Record<TranslationKey, string> = {
   'auth.invalid': 'Wrong email or password.',
   'auth.network': 'Server unreachable. Check the server address.',
   'auth.serverTitle': 'Server',
-  'auth.serverHelp': 'Address of the server on your PC (LAN).',
+  'auth.serverHelp': 'TutorTrack API address (default: tutortrack.enzonic.dev).',
   'auth.needAccount': 'No account yet? Ask your teacher.',
 
   'tabs.home': 'Home',

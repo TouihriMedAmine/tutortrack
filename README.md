@@ -4,14 +4,16 @@ Personal app for private tutoring. You (the **moderator**) create accounts for
 your students and their parents, schedule sessions, track prepaid session
 packages, publish homework, and approve the photos students send back.
 
-The **server** runs on one PC. The **Android and iOS apps** connect to it over
-the local network.
+The **server** is hosted on the Enzonic panel at **<https://tutortrack.enzonic.dev>**
+(HTTPS in front of the Enzonic port). The **Android and iOS apps** connect to it
+from anywhere; the address can still be changed from the app without a rebuild.
 
 ```
 workspace/
 ├─ docs/API.md        # full API contract (read this before changing the server)
-├─ server/            # Node + Express + SQLite API (runs on the "server PC")
-└─ mobile/            # Expo / React Native app (Android + iOS)
+├─ server/            # Node + Express + SQLite API (hosted on Enzonic)
+├─ mobile/            # Expo / React Native app (Android + iOS)
+└─ deploy/            # production bundle + hosting notes
 ```
 
 ## How it works
@@ -33,7 +35,13 @@ Times use the server's timezone (`TZ`, default `Africa/Casablanca`).
 
 ---
 
-## 1. Server (on the PC that stays on)
+## 1. Server (hosted on Enzonic)
+
+The API is already running at **<https://tutortrack.enzonic.dev>**. See
+[`deploy/README.md`](deploy/README.md) for the panel setup, the startup command
+and the environment variables.
+
+To run it locally instead:
 
 ```bash
 cd server
@@ -57,7 +65,9 @@ npm run bootstrap -- --email you@example.com --password "secret" --name "Amine T
 ```
 
 or set `MODERATOR_EMAIL`, `MODERATOR_PASSWORD`, `MODERATOR_NAME` in `.env`.
-The script is idempotent — running it twice does nothing the second time.
+The script is idempotent — running it twice does nothing the second time. On
+the hosted server the same variables are set in the panel and the account is
+created automatically on boot.
 
 ### Configuration (`.env`)
 
@@ -66,9 +76,10 @@ The script is idempotent — running it twice does nothing the second time.
 | `PORT` | `4000` | HTTP port |
 | `JWT_SECRET` | dev fallback | **Change this.** Signs login tokens |
 | `DB_PATH` | `./data/tutortrack.db` | SQLite file (one file, easy to back up) |
-| `PUBLIC_BASE_URL` | auto | Public URL used in photo links — set it to `http://<server-ip>:4000` |
+| `PUBLIC_BASE_URL` | auto | Public URL used in photo links — set it to `https://tutortrack.enzonic.dev` |
 | `EXPO_ACCESS_TOKEN` | empty | Optional. Only needed for Expo's *legacy* push service; the current push API works without it |
 | `TZ` | `Africa/Casablanca` | Timezone for the 19:00 / 19:05 jobs |
+| `UTC_OFFSET_MINUTES` | auto | Fixed offset of `TZ` in minutes — needed on hosts without zone data |
 | `PAYMENT_THRESHOLD` | `2` | Sessions left before a parent is warned |
 
 ### Find the IP address the phones will use
@@ -130,8 +141,9 @@ Scan the QR code with **Expo Go** to try it immediately (push notifications
 need a real build — see below).
 
 **Point the app at your server**: open the app → *Profile* → *Server* → enter
-`http://<server-ip>:4000/api`. The address is stored on the device, so you can
-change it without rebuilding.
+`https://tutortrack.enzonic.dev/api`. That is also the default, so a fresh
+install works without any setup. The address is stored on the device, so you
+can change it without rebuilding.
 
 ### Build the Android APK
 
@@ -175,7 +187,8 @@ and the server sends through it. Enable it from *Profile → Notifications*.
 
 **As the teacher**
 
-1. *Profile → Server* — point the app at your PC.
+1. *Profile → Server* — the hosted address `https://tutortrack.enzonic.dev/api`
+   is already the default; change it only if you run your own server.
 2. *Home → Manage students* — create a student, then create their parent and
    link them (or pick the parent when creating the student).
 3. *Home → Schedule a session* — subject, date, duration.

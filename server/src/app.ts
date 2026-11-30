@@ -21,6 +21,10 @@ export function createApp(): Express {
   const app = express();
   app.disable('x-powered-by');
 
+  // The public address is reached through a reverse proxy (Cloudflare in front of
+  // the Enzonic port), so the original scheme and client IP arrive in headers.
+  app.set('trust proxy', true);
+
   // LAN apps (Android / iOS) need CORS for everything.
   app.use(cors());
   app.use(express.json({ limit: '2mb' }));

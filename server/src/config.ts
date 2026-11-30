@@ -52,6 +52,16 @@ export interface Config {
   publicBaseUrl: string | null;
   expoAccessToken: string | null;
   timezone: string;
+  /**
+   * Fixed UTC offset in minutes for `timezone`, or `null` to let the runtime
+   * resolve the named zone.
+   *
+   * Container images frequently ship an ICU build without the requested zone
+   * (or without zoneinfo at all), so `TZ=Africa/Casablanca` silently behaves
+   * like UTC. Setting `UTC_OFFSET_MINUTES` pins the offset and keeps the
+   * 19:00 reminder at 19:00 local time.
+   */
+  utcOffsetMinutes: number | null;
   paymentThresholdEnv: number | null;
 }
 
@@ -66,6 +76,10 @@ const publicBaseUrl =
 const expoAccessToken = process.env.EXPO_ACCESS_TOKEN?.trim() || null;
 const timezone = process.env.TZ?.trim() || 'Africa/Casablanca';
 const thresholdRaw = process.env.PAYMENT_THRESHOLD?.trim();
+const offsetRaw = process.env.UTC_OFFSET_MINUTES?.trim();
+
+/** Fixed UTC offset in minutes, when the host cannot resolve the named zone. */
+const utcOffsetMinutes = offsetRaw ? Number.parseInt(offsetRaw, 10) : null;
 
 /**
  * Resolves the JWT signing secret.
@@ -108,6 +122,8 @@ export const config: Config = {
   publicBaseUrl,
   expoAccessToken,
   timezone,
+  utcOffsetMinutes:
+    utcOffsetMinutes !== null && Number.isFinite(utcOffsetMinutes) ? utcOffsetMinutes : null,
   paymentThresholdEnv: thresholdRaw ? Number.parseInt(thresholdRaw, 10) : null,
 };
 
@@ -136,4 +152,61 @@ export function publicFileUrl(fileName: string, req: RequestLike): string {
 export function ensureDirs(): void {
   fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
   fs.mkdirSync(config.uploadsDir, { recursive: true });
+}
+
+/**
+ * Reports how the timezone is actually resolved on this host.
+ *
+ * A runtime without zone data silently treats `TZ=Africa/Casablanca` as UTC,
+ * which would move the 19:00 reminder one hour off. The resolved offset is
+ * printed next to the configured one so a mismatch is visible in the logs.
+ */
+export function timezoneDiagnostics(): string {
+  const now = new Date();
+  const parts = [
+    `TZ=${process.env.TZ ?? '<unset>'}`,
+    `zone=${timezone}`,
+    `icu=${process.versions.icu ?? 'none'}`,
+  ];
+
+  let intlOffset: number | null = null;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    const bag: Record<string, string> = {};
+    for (const part of formatter.formatToParts(now)) {
+      if (part.type !== 'literal') bag[part.type] = part.value;
+    }
+    let hour = Number(bag.hour);
+    if (hour === 24) hour = 0;
+    const asUtc = Date.UTC(
+      Number(bag.year),
+      Number(bag.month) - 1,
+      Number(bag.day),
+      hour,
+      Number(bag.minute),
+      Number(bag.second),
+    );
+    intlOffset = Math.round((asUtc - Math.floor(now.getTime() / 1000) * 1000) / 60_000);
+  } catch {
+    intlOffset = null;
+  }
+
+  const format = (value: number) => `${value >= 0 ? '+' : ''}${value}min`;
+  parts.push(intlOffset === null ? 'zoneOffset=unknown' : `zoneOffset=${format(intlOffset)}`);
+  parts.push(
+    config.utcOffsetMinutes === null
+      ? 'override=none'
+      : `override=${format(config.utcOffsetMinutes)}`,
+  );
+
+  return parts.join(' ');
 }

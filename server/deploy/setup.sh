@@ -40,6 +40,7 @@ DB_PATH=${APP_ROOT}/data/tutortrack.db
 PUBLIC_BASE_URL=
 EXPO_ACCESS_TOKEN=
 TZ=Africa/Casablanca
+UTC_OFFSET_MINUTES=
 PAYMENT_THRESHOLD=2
 EOF
   echo "--> wrote .env with a random JWT_SECRET"

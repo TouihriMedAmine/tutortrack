@@ -16,6 +16,14 @@ const PAYMENT_JOB = 'payment_watch';
 
 const tz = config.timezone;
 
+/**
+ * Fixed offset in ms when the host cannot resolve the named zone, else `null`.
+ * `Intl` silently falls back to UTC on runtimes without zone data, which would
+ * shift the daily jobs by the local offset.
+ */
+const fixedOffsetMs =
+  config.utcOffsetMinutes === null ? null : config.utcOffsetMinutes * 60_000;
+
 interface LocalParts {
   year: number;
   month: number;
@@ -31,6 +39,18 @@ function pad2(value: number): string {
 
 /** Wall-clock parts of `date` in the server timezone. */
 function localParts(date: Date): LocalParts {
+  if (fixedOffsetMs !== null) {
+    const shifted = new Date(date.getTime() + fixedOffsetMs);
+    return {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate(),
+      hour: shifted.getUTCHours(),
+      minute: shifted.getUTCMinutes(),
+      second: shifted.getUTCSeconds(),
+    };
+  }
+
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hour12: false,
@@ -59,6 +79,8 @@ function localParts(date: Date): LocalParts {
 
 /** Offset of the timezone relative to UTC, in ms, at the given instant. */
 function tzOffsetMs(date: Date): number {
+  if (fixedOffsetMs !== null) return fixedOffsetMs;
+
   const parts = localParts(date);
   const asUtc = Date.UTC(
     parts.year,
@@ -242,7 +264,9 @@ function paymentWatchJob(): void {
 
 /** Starts the two daily jobs (with a catch-up run for a missed day). */
 export function startScheduler(): void {
-  console.log(`[scheduler] started (timezone: ${tz}).`);
+  const offset =
+    fixedOffsetMs === null ? 'resolved from the system zone database' : `${fixedOffsetMs / 60_000} min (fixed)`;
+  console.log(`[scheduler] started (timezone: ${tz}, offset: ${offset}).`);
   arm({ name: HOMEWORK_JOB, hour: 19, minute: 0, run: homeworkReminderJob });
   arm({ name: PAYMENT_JOB, hour: 19, minute: 5, run: paymentWatchJob });
 }

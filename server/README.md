@@ -1,7 +1,10 @@
 # TutorTrack — server
 
-Self-hosted HTTP API for the TutorTrack tutoring tracker. Runs on the tutor's PC;
-the Android and iOS apps talk to it over the LAN.
+Self-hosted HTTP API for the TutorTrack tutoring tracker.
+
+It is currently hosted on the Enzonic panel at **<https://tutortrack.enzonic.dev>**
+(see [`../deploy/README.md`](../deploy/README.md)). The instructions below also
+cover running it on a local PC, which is handy for development.
 
 The full API contract lives in `../docs/API.md` — this server implements it exactly.
 

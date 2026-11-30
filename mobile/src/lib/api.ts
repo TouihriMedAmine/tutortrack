@@ -15,7 +15,7 @@ import type {
   User,
 } from './types';
 
-export const DEFAULT_API_BASE_URL = 'http://192.168.1.100:4000/api';
+export const DEFAULT_API_BASE_URL = 'https://tutortrack.enzonic.dev/api';
 
 let baseUrl = DEFAULT_API_BASE_URL;
 let authToken: string | null = null;

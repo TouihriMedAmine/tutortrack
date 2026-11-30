@@ -31,6 +31,14 @@ by typing commands there. Two consequences shaped the backend:
 | No shell to `npm run bootstrap` | The first moderator account is created on boot (see below). |
 | No way to paste a secret into a file | The JWT signing secret is generated on first boot and persisted next to the database. |
 | The public address is only known at runtime | Upload URLs are derived from the request's `Host` header. |
+| The container clock is UTC, not the local zone | `UTC_OFFSET_MINUTES` pins the offset so the 19:00 job stays at 19:00 local. |
+
+### Live address
+
+The TutorTrack API is served at **<https://tutortrack.enzonic.dev>** (HTTPS
+terminated by Cloudflare in front of the Enzonic port `25571`). The plain
+`http://na-one.enzonic.com:25571` address still works but should only be used
+for debugging.
 
 ### Startup command
 
@@ -38,17 +46,21 @@ The startup command is the only shell the host runs. This one downloads the
 bundle, unpacks it and starts the API:
 
 ```bash
-export PORT=${SERVER_PORT}; export PUBLIC_BASE_URL=; cd /home/container; \
+export PORT=${SERVER_PORT}; export PUBLIC_BASE_URL=https://tutortrack.enzonic.dev; \
+  export TZ=Africa/Casablanca; cd /home/container; \
   (curl -fsSL -o tutortrack-server.tar.gz \
      https://raw.githubusercontent.com/TouihriMedAmine/tutortrack/master/deploy/tutortrack-server.tar.gz \
    || wget -qO tutortrack-server.tar.gz \
      https://raw.githubusercontent.com/TouihriMedAmine/tutortrack/master/deploy/tutortrack-server.tar.gz) \
   && tar -xzf tutortrack-server.tar.gz \
+  && if [ ! -d node_modules ]; then npm install --omit=dev --no-audit --no-fund; fi \
   && exec node deploy/launch.mjs
 ```
 
 - `export PORT=${SERVER_PORT}` — the panel assigns the public port.
-- `export PUBLIC_BASE_URL=` — empty means "derive it from the request host".
+- `export PUBLIC_BASE_URL=https://tutortrack.enzonic.dev` — the public address
+  used in upload links. Leave it empty to derive it from the request host
+  instead.
 - `node deploy/launch.mjs` — `server/deploy/launch.mjs` probes the runtime for
   `node:sqlite` and re-execs itself with `--experimental-sqlite` when the
   host runs Node 22.5–22.12, where the module is still behind a flag.
@@ -71,18 +83,25 @@ On boot the server makes sure a moderator exists:
 
 ### Environment variables
 
-Set these in the panel (*Settings → Environment variables*):
+Set these in the panel (*Startup → Environment variables*):
 
 | Variable | Purpose |
 | --- | --- |
 | `MODERATOR_EMAIL` | Login of the tutor account. |
 | `MODERATOR_PASSWORD` | Password of the tutor account. |
 | `MODERATOR_NAME` | Display name of the tutor account. |
+| `UTC_OFFSET_MINUTES` | Fixed UTC offset of the server timezone, e.g. `60` for Africa/Casablanca. |
 | `EXPO_ACCESS_TOKEN` | Optional. Enables Expo push notifications; without it only in-app notifications are delivered. |
 | `PAYMENT_THRESHOLD` | Optional. Number of remaining sessions that triggers the parent warning (default `2`). |
 
-`TZ` should stay `Africa/Casablanca` so the 19:00 reminder fires at the right
-local time.
+`TZ` should stay `Africa/Casablanca`. The container image has no zone data, so
+`Intl` silently treats it as UTC and the daily jobs would run one hour late —
+`UTC_OFFSET_MINUTES=60` restores the intended behaviour. The boot log prints
+the resolved offset (`[server] Timezone: …`) so a mismatch is visible at once.
+
+`PAYMENT_THRESHOLD` is deliberately left unset: the value is a per-server
+setting that can be changed from the app, and the environment variable would
+overwrite it on every restart.
 
 ## Other hosts
 
