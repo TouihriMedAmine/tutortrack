@@ -103,6 +103,28 @@ the resolved offset (`[server] Timezone: …`) so a mismatch is visible at once.
 setting that can be changed from the app, and the environment variable would
 overwrite it on every restart.
 
+### Keeping the server awake for the daily jobs
+
+The free tier can idle the container, and a hibernated container does not run
+the in-process scheduler. The panel's **Schedules** page fixes that: a schedule
+runs in the panel daemon, not in the container, so it can start the server even
+when it is offline.
+
+The configured schedule:
+
+| Field | Value |
+| --- | --- |
+| Name | `TutorTrack daily wake` |
+| Cron | `55 17 * * *` — 17:55 UTC = 18:55 Africa/Casablanca, five minutes before the reminder |
+| Only when the server is online | **off** — this is what lets it start a stopped server |
+| Task | *Send Power Action* → `start` |
+
+That one action is enough: starting the container runs the startup command,
+the API boots, and the scheduler arms for 19:00 local. The catch-up logic in
+`server/src/scheduler.ts` also means that a job whose time has passed while
+the server was down still runs exactly once that day, so a missed run is
+delayed rather than lost.
+
 ## Other hosts
 
 Any host with a shell works with the plain commands:

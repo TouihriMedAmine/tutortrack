@@ -11,3 +11,4 @@ uploads/
 # Local build scratch
 .deploy/
 deploy-artifact/
+.deploy-expo-export/
