@@ -191,19 +191,20 @@ BUILD SUCCESSFUL
 
 | Artifact | Size |
 |---|---|
-| `TutorTrack-1.0.0.apk` | 51.7 MB (54 203 518 bytes) |
-| `TutorTrack-1.0.0.aab` | 43.3 MB (45 453 258 bytes) |
+| `TutorTrack-1.0.0.apk` | 51.7 MB (54 203 554 bytes) |
+| `TutorTrack-1.0.0.aab` | 43.3 MB (45 453 291 bytes) |
 
-The build was run three times: once from a clean `expo prebuild` (10 min 10 s),
+The build was run four times: once from a clean `expo prebuild` (10 min 10 s),
 again from the warm Gradle cache to confirm the whole script path — collection,
-signature verification, checksum writing — exits 0 end to end, and a final time
-after the Expo `projectId` was added so the shipped binary carries it.
+signature verification, checksum writing — exits 0 end to end, then twice more
+after the Expo `projectId` and the iOS encryption-compliance key were added, so
+the shipped binary provably matches the committed `app.json`.
 
 ### 4.1.1 Checksums of the shipped artifacts
 
 ```
-043060b0fbd9ab305f64b1200ad090a6af77366f249e80799129c6cf61c1d68b  TutorTrack-1.0.0.apk
-92c2224a10c647acb0e21aeaa657d594e8de56433f78446ff6728649972b4c77  TutorTrack-1.0.0.aab
+f2733557a7e23e48bf9e1019ed70512f9fbbcf88348032cc83fe5c667502ae48  TutorTrack-1.0.0.apk
+1964d070ee78e246c54c248222842cfc9103e25ad78edfc500a1924740538bf6  TutorTrack-1.0.0.aab
 ```
 
 These match `android/SHA256SUMS.txt` exactly, and the script writes that file
@@ -220,7 +221,7 @@ automatically after each build.
 | Launcher activity | `com.tutortrack.app.MainActivity` |
 | Native code | `arm64-v8a`, `armeabi-v7a` |
 | JS bundle | `assets/index.android.bundle` (2.66 MB) — bundled, not loaded from a server |
-| Embedded app config | `assets/app.config` — carries `extra.eas.projectId` and `owner: tutortrack` |
+| Embedded app config | `assets/app.config` — carries `extra.eas.projectId`, `owner: tutortrack` and `ITSAppUsesNonExemptEncryption: false` |
 | Permissions | `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS` |
 | `RECORD_AUDIO` | **absent** |
 
@@ -360,6 +361,30 @@ The `projectId` was then baked into the release APK — read back out of
 "extra": { "eas": { "projectId": "a2072b34-a3a9-4538-9469-21b42ea40d5c" } },
 "owner": "tutortrack"
 ```
+
+### 5.2 EAS iOS pre-flight — two real defects found and fixed
+
+The iOS build was started non-interactively to validate the pipeline as far as
+possible without an Apple account. EAS reached its credential step and refused
+— which independently confirms the blocker:
+
+```
+√ Using remote iOS credentials (Expo server)
+Failed to set up credentials.
+Credentials are not set up. Run this command again in interactive mode.
+```
+
+Before that it reported two configuration problems, both now fixed:
+
+| EAS pre-flight message | Fix |
+|---|---|
+| `app.json is missing ios.infoPlist.ITSAppUsesNonExemptEncryption boolean` | Added `"ios": { "infoPlist": { "ITSAppUsesNonExemptEncryption": false } }`. The app only uses standard HTTPS/TLS, which Apple classifies as exempt — this is the value EAS CLI itself writes when you answer "Y" to the encryption prompt, and it stops App Store Connect asking the export-compliance questionnaire on every upload. |
+| `The build profile has specified the channel "production", but the "expo-updates" package hasn't been installed` | Removed `channel` from all three profiles. Channels only apply to OTA updates, and `expo-updates` is not a dependency — the keys were inert and produced a warning on every build. |
+
+`expo-doctor` still reports **20/20** after both changes. The only remaining
+EAS message is the informational "your app uses Expo Go for development"
+advisory, which is expected: the project has no `expo-dev-client` dependency
+and the shipped app is a standalone release build.
 
 ---
 

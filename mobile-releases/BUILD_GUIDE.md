@@ -253,6 +253,14 @@ why the free Apple ID route is awkward without a Mac.
 `autoIncrement` is on for `production`, so every production build gets a new
 `versionCode` — required by Google Play and convenient for ad hoc builds.
 
+The profiles carry no `channel`, because `expo-updates` is not a dependency —
+channels only apply to OTA updates. If you ever want to push JavaScript fixes
+without rebuilding, install `expo-updates`, run `npx eas update:configure`, and
+add the channels back.
+
+`production` is `distribution: "store"` (an App Store / TestFlight build) and
+`preview` is `distribution: "internal"` (an ad hoc build for sideloading).
+
 ---
 
 ## 5. Before you ship a new version

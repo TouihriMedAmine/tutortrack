@@ -155,6 +155,10 @@ What $99/year buys:
 4. Upload the build to App Store Connect, wait for processing (5–10 minutes
    for the first build, longer for the first version of an app), then add the
    testers under **App Store Connect → TestFlight → Internal Testing**.
+   The first upload asks about **App Encryption Compliance** — answer *no
+   additional documentation required*. The app only uses standard HTTPS/TLS,
+   and `app.json` already declares
+   `ITSAppUsesNonExemptEncryption: false`, so this is a one-time click.
 5. Each tester installs the **TestFlight** app from the App Store and
    accepts the invitation. No UDID collection, no cable, no re-signing.
 6. Every build is valid for **90 days**; upload a new one before that.

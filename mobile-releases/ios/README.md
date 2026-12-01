@@ -42,6 +42,17 @@ The Expo side is done. This step is the only one that needs you.
    in the terminal — they are never shared with the agent, and EAS stores them
    in its own secure credential store on the Expo servers.
 
+Two things are already prepared, so EAS will not ask about them:
+
+* **Encryption compliance** — `app.json` already sets
+  `ios.infoPlist.ITSAppUsesNonExemptEncryption: false` (the app only uses
+  standard HTTPS/TLS, which Apple treats as exempt). App Store Connect still
+  has its own "Manage App Encryption Compliance" switch — set it to *no
+  additional documentation required* when you first upload.
+* **The distribution type** — the `production` profile is `distribution:
+  "store"`, which is what TestFlight needs. The `preview` profile is
+  `distribution: "internal"` for ad hoc sideloading.
+
 ---
 
 ## Step 2 — build the `.ipa`
