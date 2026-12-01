@@ -15,7 +15,15 @@ import type {
   User,
 } from './types';
 
-export const DEFAULT_API_BASE_URL = 'https://tutortrack.enzonic.dev/api';
+/**
+ * Base URL of the hosted API.
+ *
+ * `EXPO_PUBLIC_API_BASE_URL` is inlined at build time, so each EAS build
+ * profile can point at a different server without touching the source. The
+ * fallback is the production server; the app never points at localhost.
+ */
+export const DEFAULT_API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || 'https://tutortrack.enzonic.dev/api';
 
 let baseUrl = DEFAULT_API_BASE_URL;
 let authToken: string | null = null;

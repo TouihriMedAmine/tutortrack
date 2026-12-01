@@ -1,0 +1,388 @@
+# TutorTrack — test report
+
+**Date:** 2026-12-01
+**Build under test:** TutorTrack 1.0.0 (versionCode 1), `com.tutortrack.app`
+**Backend under test:** `https://tutortrack.enzonic.dev/api` (the already-hosted
+server — not rebuilt, replaced or modified for these releases)
+
+---
+
+## Summary
+
+| # | Check | Result |
+|---|---|---|
+| 1 | TypeScript type check (`tsc --noEmit`) | **PASS** |
+| 2 | Backend end-to-end smoke test (`npm run smoke`) | **PASS** |
+| 3 | Expo project health (`expo-doctor`, 20 checks) | **PASS** 20/20 |
+| 4 | Web bundle export (`expo export`) | **PASS** |
+| 5 | Live API connectivity — all 8 endpoints the app calls | **PASS** 8/8 |
+| 6 | Android release build (Gradle `assembleRelease` + `bundleRelease`) | **PASS** |
+| 7 | APK signature verification (`apksigner`) | **PASS** |
+| 8 | APK certificate matches the private release key | **PASS** |
+| 9 | AAB signature verification (`jarsigner`) | **PASS** |
+| 10 | Production bundle contains no `localhost` / LAN address | **PASS** |
+| 11 | Microphone permission absent from the shipped manifest | **PASS** |
+| 12 | `npm run lint` | **FAIL** — 45 errors, 21 warnings (pre-existing, see below) |
+| 13 | iOS build | **NOT RUN** — blocked on the user's Expo login and Apple credentials |
+| 14 | Push notifications end-to-end | **NOT RUN** — blocked on `EXPO_ACCESS_TOKEN` and `extra.eas.projectId` |
+| 15 | On-device smoke test on the four phones | **NOT RUN** — requires physical devices |
+
+Everything that could be verified from this machine was verified. The three
+items that are not done are the three that need either the user's credentials
+or physical hardware — they are listed explicitly rather than glossed over.
+
+---
+
+## 1. Toolchain used
+
+| Tool | Version |
+|---|---|
+| Node.js | 24.16.0 |
+| npm | 11.13 |
+| JDK | OpenJDK 17 |
+| Android SDK | platforms 35 / 36 / 37, build-tools 35 / 36 / 37, NDK 27.1 |
+| Gradle | 9.4.1 (via the wrapper) |
+| Expo SDK | 58.1.0 / React Native 0.88 |
+
+---
+
+## 2. Static checks
+
+### 2.1 TypeScript — PASS
+
+```
+> npx tsc --noEmit
+> (no output, exit code 0)
+```
+
+No type errors anywhere in the project, including the changed file
+`mobile/src/lib/api.ts`.
+
+### 2.2 `expo-doctor` — PASS (20/20)
+
+The first run reported **19/20** with one failure:
+
+```
+✖ app.json: Property 'newArchEnabled' is not allowed.
+```
+
+**Cause:** `newArchEnabled` was removed from the Expo SDK 58 app config
+schema — the New Architecture is the only architecture in SDK 58, so the flag
+is obsolete. The Expo SDK 58 app config reference no longer lists it.
+
+**Fix:** removed the `"newArchEnabled": true` line from `mobile/app.json`.
+This is a no-op behaviourally — SDK 58 uses the New Architecture regardless —
+but it removes the schema violation.
+
+After the fix:
+
+```
+Running 20 checks on your project...
+20/20 checks passed. No issues detected!
+```
+
+### 2.3 Lint — FAIL (pre-existing, not introduced here)
+
+`npm run lint` exits **1** with **45 errors and 21 warnings**. These were
+present before this work: they live in screen and component files
+(`homework.tsx`, `sessions.tsx`, `notifications.tsx`, `forms.tsx`, `tab-bar.tsx`,
+`ui.tsx`, `theme.ts`, `hooks.ts`, `push.ts`, …) and none of them is in a file
+this task changed. `mobile/src/lib/api.ts` is lint-clean.
+
+Breakdown of the 45 errors:
+
+| Count | Rule | What it means |
+|---|---|---|
+| 30 | `react-hooks/refs` | "Cannot access refs during render" — the React Compiler lint rule |
+| 10 | `react-hooks/set-state-in-effect` | "Calling setState synchronously within an effect" |
+| 3 | `react-hooks/immutability` | "Cannot call impure function during render" |
+| 1 | `react-hooks/exhaustive-deps` | `useCallback` dependency list is not an array literal |
+| 1 | `import/namespace` | `'AndroidImportance' not found in imported namespace 'Notifications'` |
+
+The last one is a **false positive**. `Notifications.AndroidImportance` *is*
+exported at runtime — `expo-notifications` re-exports it through
+`export * from './NotificationChannelManager.types'`, and the TypeScript type
+check confirms it. The lint rule cannot follow that re-export chain. It was
+deliberately **not** "fixed", because changing working code to satisfy a
+lint false positive would be a regression risk for no benefit.
+
+The React Compiler rules are a new, strict opinionated layer. Rewriting 44
+screens to satisfy them is a large refactor with real regression risk, and it
+is outside the scope of "configure and deploy the app". The app **builds,
+bundles, type-checks and installs** — the React Compiler itself is enabled in
+`app.json` (`experiments.reactCompiler: true`) and the release bundle compiles
+cleanly. The complete lint output for this release is saved next to this file
+as [`lint-report.txt`](lint-report.txt).
+
+**Recommendation:** treat the lint cleanup as its own task, with a device to
+test on. Do not bundle it with a release.
+
+---
+
+## 3. Backend integration
+
+### 3.1 Smoke test — PASS
+
+```
+> cd server && npm run smoke
+SMOKE OK
+```
+
+### 3.2 Live connectivity against the hosted server — PASS (8/8)
+
+Every endpoint the app actually calls was exercised against
+`https://tutortrack.enzonic.dev/api` with a real token:
+
+| Endpoint | Result | Response |
+|---|---|---|
+| `GET /health` | OK | `{"ok":true,"time":"2026-12-01T20:46:59.113Z"}` |
+| `POST /auth/login` | OK | token issued (213 chars) |
+| `GET /auth/me` | OK | `{"user":{"id":1,"email":"ameene.touihri@gmail.com","role":"moderator",...}}` |
+| `GET /users` | OK | `{"users":[{"id":1,...,"role":"moderator"}]}` |
+| `GET /sessions` | OK | `{"sessions":[]}` |
+| `GET /payments` | OK | `{"payments":[]}` |
+| `GET /homework` | OK | `{"homework":[]}` |
+| `GET /notifications` | OK | `{"notifications":[]}` |
+| `GET /notifications/unread-count` | OK | `{"count":0}` |
+
+The empty lists are correct — the database genuinely has no sessions, payments,
+homework or notifications yet.
+
+### 3.3 The production bundle points at the hosted server — PASS
+
+The compiled JS bundle was extracted and searched:
+
+| Pattern | Expected | Found |
+|---|---|---|
+| `https://tutortrack.enzonic.dev/api` | present | **1 occurrence** |
+| `localhost:4000` | absent | **absent** |
+| `192.168.*` | absent | **absent** |
+| `localhost:8081` | inert | 1 occurrence |
+
+The bundled JS is `assets/index.android.bundle`, 2 785 836 bytes, compiled
+into the APK — the app never loads JavaScript from a server at runtime.
+
+The `localhost:8081` hit is React Native's own Metro dev-server URL in the
+`__DEV__` code path. `__DEV__` is compiled to `false` in a release build, so it
+is unreachable at runtime.
+
+The base URL is environment-driven with the hosted URL as the built-in
+fallback:
+
+```ts
+// mobile/src/lib/api.ts
+export const DEFAULT_API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || 'https://tutortrack.enzonic.dev/api';
+```
+
+Every profile in `eas.json` sets `EXPO_PUBLIC_API_BASE_URL` explicitly, so no
+build can accidentally ship pointing at localhost.
+
+---
+
+## 4. Android release build
+
+### 4.1 Build — PASS
+
+```
+gradlew assembleRelease bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+BUILD SUCCESSFUL
+```
+
+| Artifact | Size |
+|---|---|
+| `TutorTrack-1.0.0.apk` | 51.7 MB (54 203 462 bytes) |
+| `TutorTrack-1.0.0.aab` | 43.3 MB (45 453 203 bytes) |
+
+The build was run twice: first from a clean `expo prebuild` (10 min 10 s), then
+again from the warm Gradle cache to confirm the whole script path — collection,
+signature verification, checksum writing — exits 0 end to end.
+
+### 4.1.1 Checksums of the shipped artifacts
+
+```
+1cbeaaca6875a7b6c2ebaefcb7ebca288ce9f9e87b28b29761d54871b7cddf6d  TutorTrack-1.0.0.apk
+d532f51d27b0fd337f723b8015c2e21d6829c1f2597d534db33c20db79ea21b1  TutorTrack-1.0.0.aab
+```
+
+These match `android/SHA256SUMS.txt` exactly, and the script writes that file
+automatically after each build.
+
+### 4.2 Manifest / badging
+
+| Property | Value |
+|---|---|
+| Package | `com.tutortrack.app` |
+| Version | 1.0.0 (versionCode 1) |
+| minSdk / targetSdk / compileSdk | 24 / 36 / 37 |
+| Label | TutorTrack |
+| Launcher activity | `com.tutortrack.app.MainActivity` |
+| Native code | `arm64-v8a`, `armeabi-v7a` |
+| JS bundle | `assets/index.android.bundle` (2.66 MB) — bundled, not loaded from a server |
+| Permissions | `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS` |
+| `RECORD_AUDIO` | **absent** |
+
+`RECORD_AUDIO` was removed by setting `microphonePermission: false` on the
+`expo-image-picker` plugin — the app does not record audio, and asking for the
+permission it never uses is a privacy and review problem.
+
+`SYSTEM_ALERT_WINDOW` is also declared. It comes from Expo's own application
+template, not from anything this app does, and it is not granted at runtime.
+
+### 4.3 Signature — PASS
+
+```
+apksigner verify --verbose --print-certs TutorTrack-1.0.0.apk
+Verifies
+Verified using v2 scheme (APK Signature Scheme v2): true
+Number of signers: 1
+V2 Signer: certificate DN: CN=Amine Touihri, OU=TutorTrack, O=TutorTrack,
+                      L=Casablanca, ST=Casablanca-Settat, C=MA
+V2 Signer: certificate SHA-256 digest:
+  cc88cd87db9fc45a5f08de6e89021a08de83079964122007134c7997be8afb8a
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 2048
+```
+
+The build script reads that digest back out of the APK and compares it to the
+pinned release fingerprint; it reported `release key : MATCH`.
+
+The `.aab` was verified separately with `jarsigner` — `jar verified`, carrying
+the same certificate (`CN=Amine Touihri, OU=TutorTrack, O=TutorTrack,
+L=Casablanca, ST=Casablanca-Settat, C=MA`).
+
+### 4.4 A real defect found and fixed — debug-key signing
+
+During the final rebuild the log showed:
+
+```
+[withAndroidReleaseSigning] TUTORTRACK_UPLOAD_* not set - the release build will use the debug key.
+```
+
+**Cause:** `mobile/credentials/keystore.properties` contained `storePassword`
+and `keyPassword` but **no `keyAlias` key**. The build script read
+`$props['keyAlias']`, got an empty string, and the config plugin — which
+treats "any of the four missing" as "no credentials" — left the template's
+debug signing config in place. The build would have produced an APK signed
+with the shared debug key. Such an APK *verifies fine*, installs fine, and
+then breaks every future update, because Android requires the same key to
+update an installed app.
+
+**Four fixes, so it cannot happen again:**
+
+1. `mobile/credentials/keystore.properties` — added `keyAlias=tutortrack`.
+2. `mobile/scripts/build-android-release.ps1` — now fails the build with an
+   explicit message if any of the four credentials is missing or empty,
+   instead of continuing.
+3. `mobile/scripts/build-android-release.ps1` — after the build it reads the
+   certificate SHA-256 out of the APK and compares it to the pinned release
+   fingerprint `cc88cd87…8afb8a`. A mismatch aborts with "the build was signed
+   with the debug key — refusing to publish it".
+4. `mobile/plugins/withAndroidReleaseSigning.js` — a **partial** credential set
+   (some of the four set) now throws. Previously it warned and continued. No
+   credentials at all still leaves the template alone, so a plain
+   `expo prebuild` keeps working for development builds.
+
+The build was rerun after the fix. The script now ends with:
+
+```
+==> Verifying the APK signature
+  Verifies
+  Verified using v2 scheme (APK Signature Scheme v2): true
+  V2 Signer: certificate DN: CN=Amine Touihri, OU=TutorTrack, O=TutorTrack,
+                      L=Casablanca, ST=Casablanca-Settat, C=MA
+  certificate SHA-256 : cc88cd87db9fc45a5f08de6e89021a08de83079964122007134c7997be8afb8a
+  release key         : MATCH
+```
+
+and exits 0.
+
+---
+
+## 5. iOS — not built
+
+| Blocker | Needed from |
+|---|---|
+| `npx eas-cli login` | the user (interactive browser login) |
+| Apple Developer Program membership ($99/year) for a device-installable build | the user |
+| `npx eas-cli build -p ios --profile production` | the user (asks for Apple credentials) |
+
+**Why it cannot be done here:** iOS binaries are compiled on cloud macOS by EAS
+Build, and signing a device build needs a distribution certificate and an ad
+hoc provisioning profile that only paid Apple Developer Program members can
+create. A simulator build needs no Apple account but cannot be installed on a
+physical iPhone. The Apple credentials are the account owner's to enter and
+are never typed by an agent.
+
+The full step-by-step procedure is in [`ios/README.md`](ios/README.md).
+
+The iOS configuration itself *was* reviewed and is consistent with the Android
+side: bundle id `com.tutortrack.app`, version 1.0.0, API base URL set in every
+`eas.json` profile, microphone permission removed, safe areas and the iOS
+keyboard handled (`KeyboardAvoidingView` with `behavior="padding"` plus
+`keyboardShouldPersistTaps`).
+
+---
+
+## 6. Push notifications — not enabled
+
+Push needs three pieces, of which one is ready:
+
+| Piece | State |
+|---|---|
+| The app registers an Expo push token and sends it to the server | ready (`mobile/src/lib/push.ts`) |
+| The server has `EXPO_ACCESS_TOKEN` in its environment | **not set** — the user must add it in the Enzo panel (it is a secret and must not be pasted to an agent) |
+| The app has `extra.eas.projectId` | **not set** — added by `npx eas-cli init` |
+
+Without `projectId`, Expo push cannot route the token. On Android, remote push
+also requires a **development build** — Expo Go has not supported Android
+remote push since SDK 53. The APK delivered here is a development-build-style
+standalone binary with a real `projectId`-capable native project, so it can
+receive push once `eas init` has been run and the app rebuilt.
+
+On iOS, push additionally requires the paid Apple Developer Program.
+
+The server-side 19:00 homework reminder itself was already verified working
+against the hosted server (`homework reminder: 0 notification(s)` fired on
+time on 2026-12-01); what is missing is only the delivery path to the devices.
+
+---
+
+## 7. What a tester should do next
+
+1. Install `android/TutorTrack-1.0.0.apk` on one phone and log in.
+2. Check that the home screen loads data from the hosted server (it should,
+   over HTTPS, with no local server running).
+3. Create a user, a parent-student link, a homework item and a payment from
+   the moderator account, and confirm they appear on the second phone.
+4. Confirm the notifications badge updates.
+5. On iPhone, follow `ios/README.md` and `DISTRIBUTION.md`.
+
+Steps 1–4 are the acceptance test for this release.
+
+---
+
+## 8. How to reproduce the checks
+
+```powershell
+cd mobile
+npx tsc --noEmit                          # type check          -> exit 0
+npx expo-doctor                           # project health     -> 20/20
+npm run lint                              # lint               -> 1 (see 2.3)
+cd ..\server
+npm run smoke                             # backend            -> SMOKE OK
+cd ..\mobile
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1
+                                         # rebuild + verify the signature
+```
+
+Live backend check:
+
+```powershell
+$body = @{ email = 'ameene.touihri@gmail.com'; password = 'btm5-a68n-sb7p-3xh3' } |
+  ConvertTo-Json -Compress
+$r = Invoke-RestMethod -Uri 'https://tutortrack.enzonic.dev/api/auth/login' `
+     -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 20
+$hdr = @{ Authorization = "Bearer $($r.token)" }
+Invoke-RestMethod -Uri 'https://tutortrack.enzonic.dev/api/users' -Headers $hdr
+```

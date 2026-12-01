@@ -12,3 +12,7 @@ uploads/
 .deploy/
 deploy-artifact/
 .deploy-expo-export/
+# Release artifacts: the binaries are private, the documentation is not.
+mobile-releases/android/*.apk
+mobile-releases/android/*.aab
+mobile-releases/ios/*.ipa

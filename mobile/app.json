@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "tutortrack",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.tutortrack.app",
@@ -41,7 +40,8 @@
         "expo-image-picker",
         {
           "photosPermission": "TutorTrack utilise vos photos pour envoyer le travail a votre professeur.",
-          "cameraPermission": "TutorTrack utilise l'appareil photo pour photographier votre travail."
+          "cameraPermission": "TutorTrack utilise l'appareil photo pour photographier votre travail.",
+          "microphonePermission": false
         }
       ],
       [
@@ -50,7 +50,8 @@
           "color": "#007AFF"
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "./plugins/withAndroidReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": false,
