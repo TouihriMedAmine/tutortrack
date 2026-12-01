@@ -1,0 +1,185 @@
+# Builds the TutorTrack iOS app as an **unsigned** `.ipa`, for sideloading on a
+# private set of iPhones with a free Apple ID.
+#
+# Why this exists: an iOS build that installs on a physical iPhone normally
+# needs a distribution certificate, and only paid Apple Developer Program
+# members can create one. EAS Build therefore refuses to produce an iOS build
+# without a paid membership.
+#
+# The free route is:
+#   1. this workflow compiles the app on a macOS runner (free and unlimited for
+#      public repositories) with code signing switched off, and packages the
+#      result as an unsigned `.ipa`;
+#   2. the owner signs that `.ipa` locally with Sideloadly / AltStore using a
+#      free Apple ID, which produces a 7-day provisioning profile that the
+#      sideloading tool refreshes.
+#
+# No Apple ID, certificate or provisioning profile ever reaches CI: the
+# workflow holds no secrets at all.
+#
+# See `mobile-releases/ios/README.md` for the phone-side instructions.
+
+name: iOS unsigned .ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'mobile/app.json'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - 'mobile/src/**'
+      - 'mobile/assets/**'
+      - 'mobile/plugins/**'
+      - '.github/workflows/ios-ipa.yml'
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned .ipa
+    # Expo SDK 58 (React Native 0.88) requires Xcode >= 26.4. `macos-26` has
+    # Xcode 26.6 by default and the iOS 26.5 SDK. Standard runners are free
+    # and unlimited on public repositories.
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    env:
+      # Expo SDK 58 wants Node 22.13+ / 24.3+ / 26+.
+      NODE_VERSION: '22.23.2'
+      # The API the app talks to. Inlined into the JS bundle at build time, so
+      # the shipped app never points at localhost.
+      EXPO_PUBLIC_API_BASE_URL: https://tutortrack.enzonic.dev/api
+      EXPO_NO_DEV_MENU: '1'
+      # Non-interactive Expo CLI.
+      CI: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Report the toolchain
+        run: |
+          xcodebuild -version
+          node --version
+          npm --version
+          pod --version
+
+      - name: Install the JavaScript dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Generate the iOS native project
+        working-directory: mobile
+        # Continuous Native Generation: the same `expo prebuild` the local
+        # Android build uses. `--no-install` leaves the CocoaPods step to us.
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install the CocoaPods dependencies
+        working-directory: mobile/ios
+        run: npx pod-install
+
+      - name: Compile the app (unsigned, device build)
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          echo "Workspace: $WORKSPACE"
+          echo "Scheme:    $SCHEME"
+
+          # Signing is switched off on purpose: the owner signs the `.ipa`
+          # locally with a free Apple ID. `CODE_SIGN_ENTITLEMENTS` is cleared
+          # as well so no push entitlement (which a free team cannot grant)
+          # ends up in the bundle.
+          if ! xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY='' \
+              CODE_SIGN_ENTITLEMENTS='' \
+              build > xcodebuild.log 2>&1; then
+            echo '::group::xcodebuild failed - last 200 lines'
+            tail -n 200 xcodebuild.log
+            echo '::endgroup::'
+            exit 1
+          fi
+
+          tail -n 40 xcodebuild.log
+
+      - name: Package the .ipa
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP" ]; then
+            echo 'No .app bundle was produced.'
+            exit 1
+          fi
+          echo "App bundle: $APP"
+
+          rm -rf ipa
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qry '../TutorTrack-1.0.0.ipa' Payload)
+
+          ls -l TutorTrack-1.0.0.ipa
+
+      - name: Verify the build
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)"
+
+          echo '== Identity =='
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" || true
+
+          echo '== The app is a device build, not a simulator build =='
+          lipo -info "$APP/TutorTrack"
+
+          echo '== The JS bundle is embedded and points at the live API =='
+          ls -l "$APP/main.jsbundle"
+          echo -n 'https://tutortrack.enzonic.dev/api occurrences: '
+          grep -c 'tutortrack.enzonic.dev/api' "$APP/main.jsbundle" || true
+          if grep -q 'localhost:4000' "$APP/main.jsbundle"; then
+            echo 'The bundle contains localhost - refusing to ship it.'
+            exit 1
+          fi
+          echo 'no localhost in the bundle'
+
+          echo '== The bundle carries no provisioning profile (unsigned by design) =='
+          if [ -f "$APP/embedded.mobileprovision" ]; then
+            echo 'A provisioning profile is embedded - refusing to ship it.'
+            exit 1
+          fi
+          echo 'none'
+
+          echo '== Checksum =='
+          shasum -a 256 TutorTrack-1.0.0.ipa
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutortrack-ios-unsigned-ipa
+          path: mobile/TutorTrack-1.0.0.ipa
+          if-no-files-found: error
+          retention-days: 14

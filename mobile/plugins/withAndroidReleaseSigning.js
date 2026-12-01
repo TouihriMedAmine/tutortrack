@@ -30,6 +30,10 @@ function groovyString(value) {
 
 function withAndroidReleaseSigning(config) {
   return withAppBuildGradle(config, (modConfig) => {
+    // An iOS-only prebuild (`expo prebuild --platform ios`) has no
+    // android/app/build.gradle to touch, so there is nothing to do.
+    if (!modConfig.modResults) return modConfig;
+
     if (modConfig.modResults.language !== 'groovy') {
       throw new Error('withAndroidReleaseSigning: expected a Groovy build.gradle');
     }
