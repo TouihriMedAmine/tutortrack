@@ -15,6 +15,7 @@ workspace/
 ├─ docs/API.md        # full API contract (read this before changing the server)
 ├─ server/            # Node + Express + SQLite API (hosted on Enzonic)
 ├─ mobile/            # Expo / React Native app (Android + iOS)
+├─ mobile-releases/   # the signed APK/AAB + install and rebuild guides
 └─ deploy/            # production bundle + hosting notes
 ```
 
@@ -149,30 +150,42 @@ can change it without rebuilding.
 
 ### Build the Android APK
 
-```bash
+The signed release APK is already built — see
+[`mobile-releases/`](mobile-releases/README.md). To rebuild it:
+
+```powershell
 cd mobile
-npx eas build --platform android --profile preview
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1
 ```
 
-You need a free Expo account (`npx eas login`) and, for a real APK, an EAS
-project (`npx eas init`). The preview build is a normal `.apk` you can install
-by sideloading — no Play Store needed.
+That builds locally with the Android SDK (no Expo account needed), signs it with
+the private release key in `mobile/credentials/`, and verifies the certificate
+before it writes anything to `mobile-releases/android/`. Full details in
+[`mobile-releases/BUILD_GUIDE.md`](mobile-releases/BUILD_GUIDE.md).
 
-Without an Expo account you can also build locally with the Android SDK:
-`npx expo run:android --variant release`.
+An EAS cloud build is also possible now that the project is linked:
+
+```bash
+cd mobile
+npx eas build --platform android --profile production
+```
 
 ### Build the iOS app
 
-iOS builds need a Mac (Xcode) or Expo's cloud build:
+iOS is compiled on cloud macOS by EAS Build. The Expo account
+(`touihrimedamine`) and the linked project already exist, so this is one
+command — the only missing piece is your Apple credentials, which EAS asks for
+interactively:
 
 ```bash
-npx eas build --platform ios --profile preview
+cd mobile
+npx eas build --platform ios --profile production
 ```
 
-The cloud build produces an `.ipa` you can install on your own devices with
-Apple Developer tools. To publish on the App Store you need a paid Apple
-Developer account ($99/year) — a personal team account works for sideloading
-onto your own iPhones and iPads.
+The cloud build produces an `.ipa`. To install it on your own iPhones you need
+either the paid Apple Developer Program ($99/year, TestFlight, push works) or
+a free Apple ID (sideload, valid 7 days, no push). Both routes are compared in
+[`mobile-releases/DISTRIBUTION.md`](mobile-releases/DISTRIBUTION.md).
 
 ### Push notifications
 
@@ -181,7 +194,9 @@ a **development build** (not Expo Go) on Android — Expo Go cannot receive
 remote push on Android since SDK 53.
 
 The app asks for permission on first use; the token is stored on the account
-and the server sends through it. Enable it from *Profile → Notifications*.
+and the server sends through it. Enable it from *Profile → Notifications*. The
+Expo `projectId` is already baked into the release build; the server still
+needs an `EXPO_ACCESS_TOKEN` in its environment variables for the push API.
 
 ---
 

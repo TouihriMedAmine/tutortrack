@@ -29,7 +29,7 @@ workspace/
 | JDK | OpenJDK 17 | `JAVA_HOME` must point at it |
 | Android SDK | platforms 35/36/37, build-tools 35/36/37 | `ANDROID_HOME` |
 | Gradle | 9.4.1 | downloaded automatically by the wrapper |
-| Expo account | free | only needed for the iOS build |
+| Expo account | free | `touihrimedamine` — already created, only needed for the iOS build |
 | Apple Developer Program | $99/year | only needed for the iOS build |
 
 Check the toolchain:
@@ -203,10 +203,30 @@ iOS is compiled on cloud macOS by EAS Build. It needs an Expo account and,
 for a build that installs on a physical iPhone, an Apple Developer Program
 membership — EAS signs device builds with a distribution certificate.
 
+The Expo half is already done:
+
+| | |
+|---|---|
+| Expo account | `touihrimedamine` (`ameene.touihri@gmail.com`) |
+| Organisation | `tutortrack` |
+| Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
+| Written to | `mobile/app.json` → `extra.eas.projectId`, plus `owner: "tutortrack"` |
+
+So the build is a single command:
+
 ```powershell
 cd mobile
-npx eas-cli login                 # opens a browser, free account
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ios-release.ps1 -Profile production
+```
+
+The first run asks for your Apple credentials interactively. Enter them in the
+terminal — they are never shared with the agent, and EAS stores them in its own
+secure credential store.
+
+If you ever need to log in again on another machine:
+
+```powershell
+npx eas-cli login
 ```
 
 When the build finishes:

@@ -2,9 +2,18 @@
 
 The Android side is done. This folder is where the iOS `.ipa` goes.
 
-**Status: not built yet.** iOS binaries cannot be compiled on Windows, and the
-build needs credentials that are yours to enter. This file is the exact
-procedure — three commands, two of which need you.
+**Status: not built yet.** The Expo account and the project are ready; what is
+still missing is Apple's side of it — the Apple Developer credentials — and the
+build itself.
+
+| Step | State |
+|---|---|
+| Expo account | **done** — `touihrimedamine` (sign-in via GitHub) |
+| Project linked | **done** — ID `a2072b34-a3a9-4538-9469-21b42ea40d5c`, written to `extra.eas.projectId` in `mobile/app.json` |
+| Organisation | **done** — `tutortrack`, owner of the project |
+| `eas-cli` session | **done** — `eas whoami` reports `touihrimedamine` |
+| Apple credentials | **not done** — yours to enter |
+| The `.ipa` build | **not done** — needs the credentials above |
 
 ---
 
@@ -21,42 +30,21 @@ never typed by an assistant, and the login is an interactive browser flow.
 
 ---
 
-## Step 1 — log in to Expo (free account)
+## Step 1 — Apple Developer credentials
 
-```powershell
-cd mobile
-npx eas-cli login
-```
+The Expo side is done. This step is the only one that needs you.
 
-This opens a browser. Create a free account if you do not have one, then paste
-the session token back into the terminal. Verify with:
-
-```powershell
-npx eas-cli whoami
-```
-
-**Expected:** your username.
+1. Enrol in the Apple Developer Program at <https://developer.apple.com/programs>
+   ($99/year) if you want a device-installable build with push notifications.
+   See [`../DISTRIBUTION.md`](../DISTRIBUTION.md) for the free alternative.
+2. Create the app in App Store Connect with the bundle id `com.tutortrack.app`.
+3. The first EAS build asks for the Apple credentials interactively. Enter them
+   in the terminal — they are never shared with the agent, and EAS stores them
+   in its own secure credential store on the Expo servers.
 
 ---
 
-## Step 2 — connect the project
-
-```powershell
-cd mobile
-npx eas-cli init
-```
-
-This registers the project, writes `extra.eas.projectId` into `app.json`, and
-creates a `projectId` on the Expo account. `eas init` may also rewrite
-`app.json` — keep the `plugins` array and the `ios`/`android` blocks exactly as
-they are, and commit the result.
-
-> The `projectId` is required for **Expo push notifications** on Android. It
-> also lets `eas build` work without any other change.
-
----
-
-## Step 3 — build the `.ipa`
+## Step 2 — build the `.ipa`
 
 ```powershell
 cd mobile
@@ -91,7 +79,7 @@ phone without a Mac and a free Apple ID (see `../DISTRIBUTION.md`, Option A).
 
 ---
 
-## Step 4 — download the artifact
+## Step 3 — download the artifact
 
 ```powershell
 npx eas-cli build:download -p ios -l <build-id>
@@ -119,7 +107,7 @@ Get-FileHash .\TutorTrack-1.0.0.ipa -Algorithm SHA256 |
 
 ---
 
-## Step 5 — install it on the phones
+## Step 4 — install it on the phones
 
 See [`../DISTRIBUTION.md`](../DISTRIBUTION.md). In short:
 
@@ -132,15 +120,18 @@ See [`../DISTRIBUTION.md`](../DISTRIBUTION.md). In short:
 
 ---
 
-## Checklist before the build
+## What the build will use
 
 | Item | Value |
 |---|---|
+| Expo account | `touihrimedamine` |
+| Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
+| Organisation | `tutortrack` |
+| Build profile | `production` (see `mobile/eas.json`) |
 | Bundle identifier | `com.tutortrack.app` (already in `app.json`) |
 | App version | 1.0.0 (already in `app.json`) |
 | API base URL | `https://tutortrack.enzonic.dev/api` (in `eas.json` for every profile) |
 | Minimum iOS | 16.4 (Expo SDK 58 default) |
-| Push notifications | need `extra.eas.projectId` (step 2) **and** a paid Apple Developer Program |
 | Android signature | the private release key — the iOS build does not use it |
 
 ## Known iOS-specific notes

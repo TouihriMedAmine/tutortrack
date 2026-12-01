@@ -23,8 +23,8 @@ server — not rebuilt, replaced or modified for these releases)
 | 10 | Production bundle contains no `localhost` / LAN address | **PASS** |
 | 11 | Microphone permission absent from the shipped manifest | **PASS** |
 | 12 | `npm run lint` | **FAIL** — 45 errors, 21 warnings (pre-existing, see below) |
-| 13 | iOS build | **NOT RUN** — blocked on the user's Expo login and Apple credentials |
-| 14 | Push notifications end-to-end | **NOT RUN** — blocked on `EXPO_ACCESS_TOKEN` and `extra.eas.projectId` |
+| 13 | iOS build | **NOT RUN** — Expo side is ready; blocked on the user's Apple Developer credentials |
+| 14 | Push notifications end-to-end | **NOT RUN** — blocked on `EXPO_ACCESS_TOKEN` in the server environment |
 | 15 | On-device smoke test on the four phones | **NOT RUN** — requires physical devices |
 
 Everything that could be verified from this machine was verified. The three
@@ -191,18 +191,19 @@ BUILD SUCCESSFUL
 
 | Artifact | Size |
 |---|---|
-| `TutorTrack-1.0.0.apk` | 51.7 MB (54 203 462 bytes) |
-| `TutorTrack-1.0.0.aab` | 43.3 MB (45 453 203 bytes) |
+| `TutorTrack-1.0.0.apk` | 51.7 MB (54 203 518 bytes) |
+| `TutorTrack-1.0.0.aab` | 43.3 MB (45 453 258 bytes) |
 
-The build was run twice: first from a clean `expo prebuild` (10 min 10 s), then
+The build was run three times: once from a clean `expo prebuild` (10 min 10 s),
 again from the warm Gradle cache to confirm the whole script path — collection,
-signature verification, checksum writing — exits 0 end to end.
+signature verification, checksum writing — exits 0 end to end, and a final time
+after the Expo `projectId` was added so the shipped binary carries it.
 
 ### 4.1.1 Checksums of the shipped artifacts
 
 ```
-1cbeaaca6875a7b6c2ebaefcb7ebca288ce9f9e87b28b29761d54871b7cddf6d  TutorTrack-1.0.0.apk
-d532f51d27b0fd337f723b8015c2e21d6829c1f2597d534db33c20db79ea21b1  TutorTrack-1.0.0.aab
+043060b0fbd9ab305f64b1200ad090a6af77366f249e80799129c6cf61c1d68b  TutorTrack-1.0.0.apk
+92c2224a10c647acb0e21aeaa657d594e8de56433f78446ff6728649972b4c77  TutorTrack-1.0.0.aab
 ```
 
 These match `android/SHA256SUMS.txt` exactly, and the script writes that file
@@ -219,6 +220,7 @@ automatically after each build.
 | Launcher activity | `com.tutortrack.app.MainActivity` |
 | Native code | `arm64-v8a`, `armeabi-v7a` |
 | JS bundle | `assets/index.android.bundle` (2.66 MB) — bundled, not loaded from a server |
+| Embedded app config | `assets/app.config` — carries `extra.eas.projectId` and `owner: tutortrack` |
 | Permissions | `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS` |
 | `RECORD_AUDIO` | **absent** |
 
@@ -303,16 +305,22 @@ and exits 0.
 
 | Blocker | Needed from |
 |---|---|
-| `npx eas-cli login` | the user (interactive browser login) |
 | Apple Developer Program membership ($99/year) for a device-installable build | the user |
-| `npx eas-cli build -p ios --profile production` | the user (asks for Apple credentials) |
+| Apple credentials entered at the first EAS build prompt | the user (interactive) |
 
-**Why it cannot be done here:** iOS binaries are compiled on cloud macOS by EAS
-Build, and signing a device build needs a distribution certificate and an ad
-hoc provisioning profile that only paid Apple Developer Program members can
+**What is already done.** The Expo account exists (`touihrimedamine`, created
+via GitHub sign-in) and the project is linked to it — ID
+`a2072b34-a3a9-4538-9469-21b42ea40d5c`, written into `mobile/app.json` as
+`extra.eas.projectId`, with the organisation `tutortrack` set as `owner`. The
+`eas-cli` session is authenticated (`eas whoami` → `touihrimedamine`,
+`ameene.touihri@gmail.com`, Owner of both accounts).
+
+**What is left is Apple's half.** iOS binaries are compiled on cloud macOS by
+EAS Build, and signing a device build needs a distribution certificate and an
+ad hoc provisioning profile that only paid Apple Developer Program members can
 create. A simulator build needs no Apple account but cannot be installed on a
-physical iPhone. The Apple credentials are the account owner's to enter and
-are never typed by an agent.
+physical iPhone. The Apple credentials are the account owner's to enter and are
+never typed by an agent.
 
 The full step-by-step procedure is in [`ios/README.md`](ios/README.md).
 
@@ -322,23 +330,56 @@ side: bundle id `com.tutortrack.app`, version 1.0.0, API base URL set in every
 keyboard handled (`KeyboardAvoidingView` with `behavior="padding"` plus
 `keyboardShouldPersistTaps`).
 
+### 5.1 Expo account and project — PASS
+
+The free Expo account was created and the project linked, verified from the CLI:
+
+```
+> npx eas-cli whoami
+touihrimedamine
+ameene.touihri@gmail.com
+
+Accounts:
+• touihrimedamine (Role: Owner)
+• tutortrack (Role: Owner)
+
+> npx eas-cli init --id a2072b34-a3a9-4538-9469-21b42ea40d5c
+√ Project successfully linked (ID: a2072b34-a3a9-4538-9469-21b42ea40d5c) (modified app.json)
+```
+
+The account was created through GitHub sign-in, so no password was chosen or
+stored by the agent. The linking added three things to `mobile/app.json`:
+`extra.eas.projectId`, `owner: "tutortrack"`, and Expo's own
+`extra.router.asyncRoutes.web` flag. `expo-doctor` was re-run afterwards and
+still reports **20/20**.
+
+The `projectId` was then baked into the release APK — read back out of
+`assets/app.config` inside the shipped `.apk`:
+
+```json
+"extra": { "eas": { "projectId": "a2072b34-a3a9-4538-9469-21b42ea40d5c" } },
+"owner": "tutortrack"
+```
+
 ---
 
-## 6. Push notifications — not enabled
+## 6. Push notifications — partially enabled
 
-Push needs three pieces, of which one is ready:
+Push needs three pieces, of which two are ready:
 
 | Piece | State |
 |---|---|
 | The app registers an Expo push token and sends it to the server | ready (`mobile/src/lib/push.ts`) |
+| The app has an `extra.eas.projectId` | **done** — `a2072b34-a3a9-4538-9469-21b42ea40d5c`, baked into the release APK |
 | The server has `EXPO_ACCESS_TOKEN` in its environment | **not set** — the user must add it in the Enzo panel (it is a secret and must not be pasted to an agent) |
-| The app has `extra.eas.projectId` | **not set** — added by `npx eas-cli init` |
 
-Without `projectId`, Expo push cannot route the token. On Android, remote push
-also requires a **development build** — Expo Go has not supported Android
-remote push since SDK 53. The APK delivered here is a development-build-style
+With a `projectId` present, Expo can route the token and the server can deliver
+the notification — the only missing link is the server's own access token.
+
+On Android, remote push also requires a **development build** — Expo Go has not
+supported Android remote push since SDK 53. The APK delivered here is a
 standalone binary with a real `projectId`-capable native project, so it can
-receive push once `eas init` has been run and the app rebuilt.
+receive push once the server token is set.
 
 On iOS, push additionally requires the paid Apple Developer Program.
 

@@ -11,11 +11,12 @@ rebuilt, replaced or modified for these builds.
 |---|---|---|
 | Android | `android/TutorTrack-1.0.0.apk` | **Ready** — built, signed with the private release key, verified |
 | Android | `android/TutorTrack-1.0.0.aab` | **Ready** — same key, for a future Play upload |
-| iOS | `ios/TutorTrack-1.0.0.ipa` | **Not built yet** — needs your Expo login and Apple credentials (see [`ios/README.md`](ios/README.md)) |
+| iOS | `ios/TutorTrack-1.0.0.ipa` | **Not built yet** — the Expo side is done; only the Apple credentials are missing (see [`ios/README.md`](ios/README.md)) |
 
-The Android build is complete and verified. The iOS build is the only remaining
-piece and it stops at two commands that need your credentials — details in
-[`ios/README.md`](ios/README.md) and [`DISTRIBUTION.md`](DISTRIBUTION.md).
+The Android build is complete and verified. The Expo account (`touihrimedamine`)
+and the linked project exist, so EAS can build iOS the moment Apple credentials
+are entered. Details in [`ios/README.md`](ios/README.md) and
+[`DISTRIBUTION.md`](DISTRIBUTION.md).
 
 ## What is in here
 
@@ -52,6 +53,7 @@ free 7-day sideload).
 | Android | minSdk 24 (Android 7.0+), targetSdk 36, ABIs `arm64-v8a` + `armeabi-v7a` |
 | iOS | iOS 16.4+ |
 | API base URL | `https://tutortrack.enzonic.dev/api` (baked in, HTTPS) |
+| Expo project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` (needed for push notifications) |
 | Signing | private release key, `CN=Amine Touihri, OU=TutorTrack, O=TutorTrack, L=Casablanca, ST=Casablanca-Settat, C=MA` |
 | Certificate SHA-256 | `cc88cd87db9fc45a5f08de6e89021a08de83079964122007134c7997be8afb8a` |
 

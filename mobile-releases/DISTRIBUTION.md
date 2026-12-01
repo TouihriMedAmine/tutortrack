@@ -175,13 +175,14 @@ build. TestFlight is the better choice here.
 
 | # | Step | Why | Who |
 |---|------|-----|------|
-| 1 | `npx eas-cli login` (free Expo account) | EAS Build needs an Expo account to run the iOS build | You |
+| 1 | ~~`npx eas-cli login`~~ | EAS Build needs an Expo account to run the iOS build | **done** — `touihrimedamine` |
 | 2 | Apple Developer Program enrolment ($99/yr) — **only for Option B** | EAS cloud signing uses a distribution certificate that only paid members can create | You |
 | 3 | `npx eas-cli build -p ios --profile production` | Produces the `.ipa` | You, in your terminal (it asks for your Apple credentials) |
 | 4 | App Store Connect app + TestFlight testers | Installing on the iPhones | You |
 
-Steps 1 and 3 are one command each and are where the work stops: they need
-your credentials, and those never belong to an agent.
+Steps 2 and 3 are where the work stops: they need your credentials, and those
+never belong to an agent. The project is already linked to the Expo account
+(`extra.eas.projectId` is set), so the build itself is one command.
 
 ## What is **not** required
 
