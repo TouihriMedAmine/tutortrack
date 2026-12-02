@@ -11,7 +11,7 @@ rebuilt, replaced or modified for these builds.
 |---|---|---|
 | Android | `android/TutorTrack-1.0.0.apk` | **Ready** — built, signed with the private release key, verified |
 | Android | `android/TutorTrack-1.0.0.aab` | **Ready** — same key, for a future Play upload |
-| iOS | `TutorTrack-1.0.0.ipa` (unsigned) | **Built** — compiled by GitHub Actions on a macOS runner; signed on your PC with a free Apple ID |
+| iOS | `ios/TutorTrack-1.0.0.ipa` | **Ready** — built unsigned on a macOS runner, verified; signed on your PC with a free Apple ID |
 
 Both platforms are done, and **neither costs anything**: no Apple Developer
 Program, no Google Play account, no store, no publication. The iOS build is
@@ -29,11 +29,13 @@ mobile-releases/
 ├─ DISTRIBUTION.md    ← how to install on each of the four phones
 ├─ TEST_REPORT.md     ← what was tested, what passed, what did not
 ├─ android/
-│  ├─ TutorTrack-1.0.0.apk    51.7 MB   install directly on a phone
-│  ├─ TutorTrack-1.0.0.aab    43.3 MB   app bundle (Play Store format)
+│  ├─ TutorTrack-1.0.0.apk    52.8 MB   install directly on a phone
+│  ├─ TutorTrack-1.0.0.aab    43.4 MB   app bundle (Play Store format)
 │  └─ SHA256SUMS.txt           checksums for both files
 └─ ios/
-   └─ README.md       ← how to build the unsigned .ipa and install it
+   ├─ TutorTrack-1.0.0.ipa    16.5 MB   unsigned — sign it with a free Apple ID
+   ├─ SHA256SUMS.txt           checksum
+   └─ README.md                how to install it on the two iPhones
 ```
 
 ## Install in 30 seconds

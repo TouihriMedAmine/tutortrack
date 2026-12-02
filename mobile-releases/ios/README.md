@@ -54,6 +54,19 @@ repository or the CI.
 
 ## Step 1 — build the `.ipa`
 
+The built file is already in this folder:
+
+```
+mobile-releases/ios/TutorTrack-1.0.0.ipa   17 340 253 bytes (16.5 MB)
+sha256: bf37bcca1098ee3edf1562ef3e2f3c2315349d7b8f791d1ed8a41461349ed2a0
+```
+
+Check it before you sign it:
+
+```powershell
+Get-FileHash .\TutorTrack-1.0.0.ipa -Algorithm SHA256
+```
+
 The workflow runs automatically on every push to `master` that touches the
 mobile app. To run it by hand:
 
@@ -71,6 +84,11 @@ gh run list --workflow "ios-ipa.yml" --limit 3
 gh run watch <run-id>
 gh run download <run-id> -n tutortrack-ios-unsigned-ipa -D .\mobile-releases\ios
 ```
+
+> The artifact that was produced for this release was deleted from GitHub after
+> it was downloaded, so nothing stays published on the public repository. The
+> `.ipa` in this folder is the same file, byte for byte — the checksum above
+> is the one the runner computed.
 
 The build itself verifies its own output before uploading: bundle identifier,
 version, minimum iOS version, that the binary is a **device** build (not a

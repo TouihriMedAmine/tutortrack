@@ -204,12 +204,29 @@ the shipped binary provably matches the committed `app.json`.
 ### 4.1.1 Checksums of the shipped artifacts
 
 ```
-f2733557a7e23e48bf9e1019ed70512f9fbbcf88348032cc83fe5c667502ae48  TutorTrack-1.0.0.apk
-1964d070ee78e246c54c248222842cfc9103e25ad78edfc500a1924740538bf6  TutorTrack-1.0.0.aab
+638af5582f2b03f54330520a898df00514ca9756c4974309233e2f517553825b  TutorTrack-1.0.0.apk
+bdd6bf20bd4a62700970a52012a31746e2d7e39c102e4e1643b63f8dde4be463  TutorTrack-1.0.0.aab
 ```
 
 These match `android/SHA256SUMS.txt` exactly, and the script writes that file
 automatically after each build.
+
+### 4.1.2 Final rebuild (same commit as the iOS build)
+
+The Android release was rebuilt once more after the iOS work, so both
+platforms ship the **same commit** (`fb0fb9f`) and the same JavaScript:
+
+| Artifact | Size | Change |
+|---|---|---|
+| `TutorTrack-1.0.0.apk` | 54 207 686 bytes (52.8 MB) | was 54 203 554 |
+| `TutorTrack-1.0.0.aab` | 45 454 846 bytes (43.4 MB) | was 45 453 291 |
+
+The difference is the new iOS reminder code, which Metro compiles into the
+bundle on both platforms (it is guarded by `Platform.OS === 'ios'` at
+runtime, so Android behaviour is unchanged). Verified inside the shipped
+APK: `assets/index.android.bundle` is 2 789 968 bytes, contains the live API
+URL once, no `localhost`, no LAN address, and the reminder identifier. The
+signature was re-verified after the rebuild: `release key : MATCH`.
 
 ### 4.2 Manifest / badging
 
@@ -221,7 +238,7 @@ automatically after each build.
 | Label | TutorTrack |
 | Launcher activity | `com.tutortrack.app.MainActivity` |
 | Native code | `arm64-v8a`, `armeabi-v7a` |
-| JS bundle | `assets/index.android.bundle` (2.66 MB) — bundled, not loaded from a server |
+| JS bundle | `assets/index.android.bundle` (2.79 MB) — bundled, not loaded from a server |
 | Embedded app config | `assets/app.config` — carries `extra.eas.projectId`, `owner: tutortrack` and `ITSAppUsesNonExemptEncryption: false` |
 | Permissions | `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS` |
 | `RECORD_AUDIO` | **absent** |
@@ -336,7 +353,28 @@ The same `expo prebuild` produced one real fix: the Android signing plugin
 (`mobile/plugins/withAndroidReleaseSigning.js`) now returns early when there is
 no `android/app/build.gradle`, which is the case in an iOS-only prebuild.
 
-### 5.1 What the free route cannot do
+### 5.1 The shipped `.ipa`
+
+| Property | Value |
+|---|---|
+| File | `ios/TutorTrack-1.0.0.ipa` |
+| Size | 17 340 253 bytes (16.5 MB) |
+| SHA-256 | `bf37bcca1098ee3edf1562ef3e2f3c2315349d7b8f791d1ed8a41461349ed2a0` |
+| Bundle identifier | `com.tutortrack.app` |
+| Version | 1.0.0 (1) |
+| Minimum iOS | 16.4 |
+| Native binary | arm64 device build (`--target-triple arm64-apple-ios16.4`) |
+| JS bundle | `Payload/TutorTrack.app/main.jsbundle`, 3 040 345 bytes, embedded |
+| API URL in the bundle | `https://tutortrack.enzonic.dev/api` — 1 occurrence, no `localhost`, no LAN address |
+| Signing | **none** — no `embedded.mobileprovision`, as intended; the sideloading tool applies the owner's free-Apple-ID signature |
+
+The checksum computed on the runner and the checksum of the downloaded
+artifact are identical, so the file survived the transfer intact. The
+workflow artifact was deleted from GitHub after the download, so nothing
+stays published on the public repository — the workflow can be re-run at any
+time to produce it again.
+
+### 5.2 What the free route cannot do
 
 | | Free Apple ID | Paid Apple Developer Program |
 |---|---|---|
@@ -363,7 +401,7 @@ payment screens — is identical on both platforms.
 
 Android push is unaffected and works normally.
 
-### 5.2 Expo account and project — PASS
+### 5.3 Expo account and project — PASS
 
 The free Expo account was created and the project linked, verified from the CLI:
 
@@ -394,7 +432,7 @@ The `projectId` was then baked into the release APK — read back out of
 "owner": "tutortrack"
 ```
 
-### 5.3 EAS iOS pre-flight — two real defects found and fixed
+### 5.4 EAS iOS pre-flight — two real defects found and fixed
 
 The iOS build was started non-interactively to validate the pipeline as far as
 possible without an Apple account. EAS reached its credential step and refused
