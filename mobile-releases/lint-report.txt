@@ -1,4 +1,8 @@
 
+> tutortrack-mobile@1.0.0 lint
+> expo lint
+
+
 C:\Users\Amine\.minimax\sessions\mvs_ecdaccb6367644c3a3435b96be56073d\workspace\mobile\src\app\(tabs)\homework.tsx
   14:10  warning  'Radius' is defined but never used  @typescript-eslint/no-unused-vars
 

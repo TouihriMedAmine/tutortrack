@@ -64,13 +64,26 @@ export async function requestPushToken(): Promise<string | null> {
 /** Requests permission and pushes the token to the server. */
 export async function enablePush(): Promise<{ ok: boolean; token: string | null }> {
   const token = await requestPushToken();
-  if (!token) return { ok: false, token: null };
-  try {
-    await api.updateMe({ push_token: token });
-    return { ok: true, token };
-  } catch {
-    return { ok: false, token };
+
+  if (token) {
+    try {
+      await api.updateMe({ push_token: token });
+      return { ok: true, token };
+    } catch {
+      return { ok: false, token };
+    }
   }
+
+  // No remote token. On iOS a free Apple ID cannot enable the push
+  // entitlement, so the daily reminders are delivered as local
+  // notifications instead (see `lib/local-reminder.ts`) — the permission is
+  // then what decides whether the device can show them.
+  if (Platform.OS === 'ios') {
+    const status = await Notifications.getPermissionsAsync().catch(() => null);
+    return { ok: status?.status === 'granted', token: null };
+  }
+
+  return { ok: false, token: null };
 }
 
 export async function disablePush(): Promise<void> {

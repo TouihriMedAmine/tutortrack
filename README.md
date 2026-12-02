@@ -15,7 +15,7 @@ workspace/
 ├─ docs/API.md        # full API contract (read this before changing the server)
 ├─ server/            # Node + Express + SQLite API (hosted on Enzonic)
 ├─ mobile/            # Expo / React Native app (Android + iOS)
-├─ mobile-releases/   # the signed APK/AAB + install and rebuild guides
+├─ mobile-releases/   # the signed APK/AAB + the unsigned .ipa and install guides
 └─ deploy/            # production bundle + hosting notes
 ```
 
@@ -172,26 +172,45 @@ npx eas build --platform android --profile production
 
 ### Build the iOS app
 
-iOS is compiled on cloud macOS by EAS Build. The Expo account
-(`touihrimedamine`) and the linked project already exist, so this is one
-command — the only missing piece is your Apple credentials, which EAS asks for
-interactively:
+iOS is compiled on **GitHub's macOS runners** by the workflow
+[`.github/workflows/ios-ipa.yml`](.github/workflows/ios-ipa.yml) — free and
+unlimited for public repositories — and comes out as an **unsigned `.ipa`**.
+The signature is applied on your own PC with a **free Apple ID** by
+Sideloadly or AltStore, so there is **no Apple Developer Program, no $99/year
+and nothing in the App Store**. The workflow holds no secrets at all.
 
 ```bash
-cd mobile
-npx eas build --platform ios --profile production
+# run it, then download the artifact
+gh run list --workflow "ios-ipa.yml" --limit 3
+gh run watch <run-id>
+gh run download <run-id> -n tutortrack-ios-unsigned-ipa -D .\mobile-releases\ios
 ```
 
-The cloud build produces an `.ipa`. To install it on your own iPhones you need
-either the paid Apple Developer Program ($99/year, TestFlight, push works) or
-a free Apple ID (sideload, valid 7 days, no push). Both routes are compared in
+Then install it on the phone with [Sideloadly](https://sideloadly.io): plug
+the phone in, drag the `.ipa` onto the window, enter your Apple ID, press
+**Start**. A free Apple ID's signature is valid for **7 days**, so the app has
+to be re-signed about once a week (Sideloadly and AltStore do that for you).
+Full steps in [`mobile-releases/ios/README.md`](mobile-releases/ios/README.md).
+
+One thing the free route cannot do: Apple only grants the push capability to
+paid members, so an iPhone on a free signature receives **no remote push**.
+The app therefore schedules the 19:00 homework reminder and the 19:05
+low-balance warning as **local notifications** on iOS — they fire even with
+the app closed, as long as the app was opened once that day. On Android the
+push works normally.
+
+If you ever decide to pay the $99/year, the Expo project is already linked,
+so `npx eas build --platform ios --profile production` produces a signed build
+for TestFlight. Both routes are compared in
 [`mobile-releases/DISTRIBUTION.md`](mobile-releases/DISTRIBUTION.md).
 
 ### Push notifications
 
 `expo-notifications` uses Expo's push service, so no APNs/FCM setup. It needs
 a **development build** (not Expo Go) on Android — Expo Go cannot receive
-remote push on Android since SDK 53.
+remote push on Android since SDK 53. On iOS it additionally needs a paid
+Apple Developer membership; without one the app falls back to the local
+notifications described above.
 
 The app asks for permission on first use; the token is stored on the account
 and the server sends through it. Enable it from *Profile → Notifications*. The

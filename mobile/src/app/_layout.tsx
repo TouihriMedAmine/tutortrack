@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ReminderScheduler } from '@/components/reminder-scheduler';
 import { AuthProvider } from '@/lib/auth';
 import { I18nProvider } from '@/lib/i18n';
 import { SettingsProvider, useSettings } from '@/lib/settings';
@@ -22,6 +23,7 @@ export default function RootLayout() {
       <SettingsProvider>
         <I18nBridge>
           <AuthProvider>
+            <ReminderScheduler />
             <StatusBar style="auto" />
             <Stack
               screenOptions={{

@@ -11,11 +11,13 @@ rebuilt, replaced or modified for these builds.
 |---|---|---|
 | Android | `android/TutorTrack-1.0.0.apk` | **Ready** — built, signed with the private release key, verified |
 | Android | `android/TutorTrack-1.0.0.aab` | **Ready** — same key, for a future Play upload |
-| iOS | `ios/TutorTrack-1.0.0.ipa` | **Not built yet** — the Expo side is done; only the Apple credentials are missing (see [`ios/README.md`](ios/README.md)) |
+| iOS | `TutorTrack-1.0.0.ipa` (unsigned) | **Built** — compiled by GitHub Actions on a macOS runner; signed on your PC with a free Apple ID |
 
-The Android build is complete and verified. The Expo account (`touihrimedamine`)
-and the linked project exist, so EAS can build iOS the moment Apple credentials
-are entered. Details in [`ios/README.md`](ios/README.md) and
+Both platforms are done, and **neither costs anything**: no Apple Developer
+Program, no Google Play account, no store, no publication. The iOS build is
+unsigned on purpose — it is signed on the phone owner's own PC with a free
+Apple ID, which is valid for 7 days and is renewed by the sideloading tool.
+Details in [`ios/README.md`](ios/README.md) and
 [`DISTRIBUTION.md`](DISTRIBUTION.md).
 
 ## What is in here
@@ -31,7 +33,7 @@ mobile-releases/
 │  ├─ TutorTrack-1.0.0.aab    43.3 MB   app bundle (Play Store format)
 │  └─ SHA256SUMS.txt           checksums for both files
 └─ ios/
-   └─ README.md       ← the iOS build steps, and where to drop the .ipa
+   └─ README.md       ← how to build the unsigned .ipa and install it
 ```
 
 ## Install in 30 seconds
@@ -39,9 +41,10 @@ mobile-releases/
 **Android** — copy `android/TutorTrack-1.0.0.apk` to the phone, tap it, allow
 installs from that source, done. No account, no store, no Play.
 
-**iPhone** — see [`DISTRIBUTION.md`](DISTRIBUTION.md) for the two private routes
-(TestFlight with the $99/year Apple Developer Program — recommended — or the
-free 7-day sideload).
+**iPhone** — download the unsigned `.ipa` from the CI run, open it with
+Sideloadly (or AltStore), sign with your free Apple ID, install. No account
+to create, no store, no $99 — but the signature has to be renewed every
+7 days. See [`DISTRIBUTION.md`](DISTRIBUTION.md).
 
 ## Which build is this?
 

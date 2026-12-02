@@ -29,8 +29,8 @@ workspace/
 | JDK | OpenJDK 17 | `JAVA_HOME` must point at it |
 | Android SDK | platforms 35/36/37, build-tools 35/36/37 | `ANDROID_HOME` |
 | Gradle | 9.4.1 | downloaded automatically by the wrapper |
-| Expo account | free | `touihrimedamine` — already created, only needed for the iOS build |
-| Apple Developer Program | $99/year | only needed for the iOS build |
+| Expo account | free | `touihrimedamine` — already created |
+| Apple Developer Program | **not needed** | the iOS build is unsigned and signed locally with a free Apple ID |
 
 Check the toolchain:
 
@@ -199,50 +199,47 @@ cd android
 
 ## 4. Building iOS
 
-iOS is compiled on cloud macOS by EAS Build. It needs an Expo account and,
-for a build that installs on a physical iPhone, an Apple Developer Program
-membership — EAS signs device builds with a distribution certificate.
+iOS is compiled on **GitHub's macOS runners** by the workflow
+`.github/workflows/ios-ipa.yml` and comes out as an **unsigned** `.ipa`. The
+signature is applied later on the phone owner's own PC, with a free Apple ID,
+by Sideloadly or AltStore — so no Apple Developer Program membership is needed
+and no Apple credential ever reaches the repository or CI.
 
-The Expo half is already done:
+The runner is `macos-26` (Xcode 26.6, iOS 26.5 SDK) because Expo SDK 58 /
+React Native 0.88 require Xcode ≥ 26.4. Standard runners are free and
+unlimited on a public repository.
 
-| | |
-|---|---|
-| Expo account | `touihrimedamine` (`ameene.touihri@gmail.com`) |
-| Organisation | `tutortrack` |
-| Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
-| Written to | `mobile/app.json` → `extra.eas.projectId`, plus `owner: "tutortrack"` |
+### Run it
 
-So the build is a single command:
-
-```powershell
-cd mobile
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-ios-release.ps1 -Profile production
-```
-
-The first run asks for your Apple credentials interactively. Enter them in the
-terminal — they are never shared with the agent, and EAS stores them in its own
-secure credential store.
-
-If you ever need to log in again on another machine:
+Push to `master` (the workflow triggers on changes under `mobile/`), or run it
+by hand from the **Actions** tab. Then:
 
 ```powershell
-npx eas-cli login
+gh run list --workflow "ios-ipa.yml" --limit 3
+gh run watch <run-id>
+gh run download <run-id> -n tutortrack-ios-unsigned-ipa -D .\mobile-releases\ios
 ```
 
-When the build finishes:
+The workflow itself:
 
-```powershell
-npx eas-cli build:download -p ios -l <build-id>
-```
+1. runs `npm ci` in `mobile/`,
+2. runs `npx expo prebuild --platform ios --clean --no-install`,
+3. runs `npx pod-install` in `mobile/ios`,
+4. compiles with `xcodebuild -sdk iphoneos -destination 'generic/platform=iOS'`
+   and `CODE_SIGNING_ALLOWED=NO`,
+5. zips the `.app` into `Payload/` → `TutorTrack-1.0.0.ipa`,
+6. verifies the bundle id, the version, the device (not simulator) binary, the
+   embedded JS bundle (must contain the API URL and no `localhost`) and the
+   absence of a provisioning profile,
+7. uploads the `.ipa` as a workflow artifact.
 
-Put the resulting `.ipa` in `mobile-releases/ios/`.
+`EXPO_PUBLIC_API_BASE_URL` is set in the workflow's environment, so the
+shipped bundle points at the hosted API and never at `localhost`.
 
-See [DISTRIBUTION.md](DISTRIBUTION.md) for the two distribution routes and
-why the free Apple ID route is awkward without a Mac.
+### Build profiles (EAS)
 
-### Build profiles
-
-`eas.json` defines three:
+`eas.json` still defines three profiles, used if you ever pay for the Apple
+Developer Program and want EAS to sign the build:
 
 | Profile | Distribution | Android output | iOS output | Use for |
 |---|---|---|---|---|
@@ -260,6 +257,18 @@ add the channels back.
 
 `production` is `distribution: "store"` (an App Store / TestFlight build) and
 `preview` is `distribution: "internal"` (an ad hoc build for sideloading).
+
+The Expo account is already prepared for that route:
+
+| | |
+|---|---|
+| Expo account | `touihrimedamine` (`ameene.touihri@gmail.com`) |
+| Organisation | `tutortrack` |
+| Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
+| Written to | `mobile/app.json` → `extra.eas.projectId`, plus `owner: "tutortrack"` |
+
+See [DISTRIBUTION.md](DISTRIBUTION.md) and [`ios/README.md`](ios/README.md) for
+the phone-side steps.
 
 ---
 

@@ -22,13 +22,14 @@ server — not rebuilt, replaced or modified for these releases)
 | 9 | AAB signature verification (`jarsigner`) | **PASS** |
 | 10 | Production bundle contains no `localhost` / LAN address | **PASS** |
 | 11 | Microphone permission absent from the shipped manifest | **PASS** |
-| 12 | `npm run lint` | **FAIL** — 45 errors, 21 warnings (pre-existing, see below) |
-| 13 | iOS build | **NOT RUN** — Expo side is ready; blocked on the user's Apple Developer credentials |
-| 14 | Push notifications end-to-end | **NOT RUN** — blocked on `EXPO_ACCESS_TOKEN` in the server environment |
-| 15 | On-device smoke test on the four phones | **NOT RUN** — requires physical devices |
+| 12 | `npm run lint` | **FAIL** — 45 errors, 21 warnings (pre-existing, unchanged by this work — see below) |
+| 13 | iOS unsigned `.ipa` build (GitHub Actions, macOS runner) | **PASS** |
+| 14 | iOS `.ipa` verification (device binary, live API URL, no `localhost`, no profile) | **PASS** |
+| 15 | Push notifications end-to-end | **NOT RUN** — blocked on `EXPO_ACCESS_TOKEN` in the server environment (iOS uses local notifications) |
+| 16 | On-device smoke test on the four phones | **NOT RUN** — requires physical devices |
 
-Everything that could be verified from this machine was verified. The three
-items that are not done are the three that need either the user's credentials
+Everything that could be verified from this machine was verified. The two
+items that are not done are the two that need either the user's credentials
 or physical hardware — they are listed explicitly rather than glossed over.
 
 ---
@@ -302,36 +303,67 @@ and exits 0.
 
 ---
 
-## 5. iOS — not built
+## 5. iOS — built unsigned, for the free sideload route
 
-| Blocker | Needed from |
-|---|---|
-| Apple Developer Program membership ($99/year) for a device-installable build | the user |
-| Apple credentials entered at the first EAS build prompt | the user (interactive) |
+The route changed after the first Android release: the user cannot pay the
+$99/year Apple Developer Program fee, and the app is only needed on two
+iPhones, so it is **not** going to the App Store.
 
-**What is already done.** The Expo account exists (`touihrimedamine`, created
-via GitHub sign-in) and the project is linked to it — ID
-`a2072b34-a3a9-4538-9469-21b42ea40d5c`, written into `mobile/app.json` as
-`extra.eas.projectId`, with the organisation `tutortrack` set as `owner`. The
-`eas-cli` session is authenticated (`eas whoami` → `touihrimedamine`,
-`ameene.touihri@gmail.com`, Owner of both accounts).
+**The route that works for $0:** compile the app on GitHub's macOS runners
+(free and unlimited for public repositories) with **code signing switched
+off**, and let the owner sign the resulting `.ipa` on their own Windows PC
+with a **free Apple ID**. Apple grants a free *personal team* signature for
+one's own devices; it is valid for **7 days** and is renewed by the
+sideloading tool. No Apple credential ever reaches the repository or CI.
 
-**What is left is Apple's half.** iOS binaries are compiled on cloud macOS by
-EAS Build, and signing a device build needs a distribution certificate and an
-ad hoc provisioning profile that only paid Apple Developer Program members can
-create. A simulator build needs no Apple account but cannot be installed on a
-physical iPhone. The Apple credentials are the account owner's to enter and are
-never typed by an agent.
+The workflow is `.github/workflows/ios-ipa.yml`:
 
-The full step-by-step procedure is in [`ios/README.md`](ios/README.md).
+| Step | Command | Result |
+|---|---|---|
+| Dependencies | `npm ci` in `mobile/` | PASS |
+| Native project | `npx expo prebuild --platform ios --clean --no-install` | PASS |
+| Pods | `npx pod-install` in `mobile/ios` | PASS |
+| Compile | `xcodebuild -sdk iphoneos -destination 'generic/platform=iOS'` with `CODE_SIGNING_ALLOWED=NO` | PASS |
+| Package | `Payload/TutorTrack.app` → `TutorTrack-1.0.0.ipa` | PASS |
+| Verify | bundle id, version, minimum iOS, device (not simulator) binary, embedded JS bundle with the live API URL and no `localhost`, **no embedded provisioning profile** | PASS |
+| Upload | workflow artifact `tutortrack-ios-unsigned-ipa` | PASS |
 
-The iOS configuration itself *was* reviewed and is consistent with the Android
-side: bundle id `com.tutortrack.app`, version 1.0.0, API base URL set in every
-`eas.json` profile, microphone permission removed, safe areas and the iOS
-keyboard handled (`KeyboardAvoidingView` with `behavior="padding"` plus
-`keyboardShouldPersistTaps`).
+The runner is `macos-26` (Xcode 26.6, iOS 26.5 SDK) because Expo SDK 58 /
+React Native 0.88 require Xcode ≥ 26.4 — the `macos-15` image only reaches
+Xcode 26.3.
 
-### 5.1 Expo account and project — PASS
+The same `expo prebuild` produced one real fix: the Android signing plugin
+(`mobile/plugins/withAndroidReleaseSigning.js`) now returns early when there is
+no `android/app/build.gradle`, which is the case in an iOS-only prebuild.
+
+### 5.1 What the free route cannot do
+
+| | Free Apple ID | Paid Apple Developer Program |
+|---|---|---|
+| Cost | $0 | $99 / year |
+| Signature validity | 7 days | ~1 year |
+| Remote push on iOS | **not possible** | yes |
+| Installation | Sideloadly / AltStore | TestFlight |
+
+Apple only allows the **push** capability for paid members, so an iPhone
+signed with a free Apple ID can never receive a remote push. The server's
+19:00 homework reminder and 19:05 low-balance warning therefore could not
+reach the iPhones as pushes.
+
+**What was done about it.** The app now schedules both reminders as **local
+notifications** on iOS (`mobile/src/lib/local-reminder.ts`,
+`mobile/src/components/reminder-scheduler.tsx`). A local notification needs no
+push service: the OS keeps it on the device and fires it even with the app
+closed. The wording is identical to the server's own daily jobs, and the
+reminders are refreshed on every foreground so they always match the
+outstanding homework. The one caveat: a local notification must be scheduled
+before it can fire, so the app has to have been opened at least once that day.
+Everything else — the in-app notification list, the badge, the homework and
+payment screens — is identical on both platforms.
+
+Android push is unaffected and works normally.
+
+### 5.2 Expo account and project — PASS
 
 The free Expo account was created and the project linked, verified from the CLI:
 
@@ -362,11 +394,11 @@ The `projectId` was then baked into the release APK — read back out of
 "owner": "tutortrack"
 ```
 
-### 5.2 EAS iOS pre-flight — two real defects found and fixed
+### 5.3 EAS iOS pre-flight — two real defects found and fixed
 
 The iOS build was started non-interactively to validate the pipeline as far as
 possible without an Apple account. EAS reached its credential step and refused
-— which independently confirms the blocker:
+— which independently confirms why the free route cannot use EAS:
 
 ```
 √ Using remote iOS credentials (Expo server)
@@ -422,9 +454,24 @@ time on 2026-12-01); what is missing is only the delivery path to the devices.
 3. Create a user, a parent-student link, a homework item and a payment from
    the moderator account, and confirm they appear on the second phone.
 4. Confirm the notifications badge updates.
-5. On iPhone, follow `ios/README.md` and `DISTRIBUTION.md`.
+5. On the iPhones: download the unsigned `.ipa` from the CI run, install it
+   with Sideloadly (or AltStore) using a free Apple ID, then log in with the
+   same account — the data comes from the same server, so it is already there.
+   See [`ios/README.md`](ios/README.md) and
+   [`DISTRIBUTION.md`](DISTRIBUTION.md).
+6. On an iPhone, open the app once during the day and check that the 19:00
+   homework reminder arrives as a local notification.
 
 Steps 1–4 are the acceptance test for this release.
+
+### A note on the moderator password
+
+The moderator password used to be written literally in this file. That is a
+secret in a **public** repository — it has been removed and replaced with a
+read from the Enzo panel's `MODERATOR_PASSWORD` variable, but it is still in
+the git history of the earlier commits. **Rotate the moderator password** (set
+`MODERATOR_PASSWORD` in the Enzo panel's environment variables and restart
+the server) and the old value stops mattering.
 
 ---
 
@@ -442,10 +489,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-releas
                                          # rebuild + verify the signature
 ```
 
-Live backend check:
+Live backend check (the password comes from the Enzo panel's
+`MODERATOR_PASSWORD` environment variable — it is never written down here, and
+this repository is public):
 
 ```powershell
-$body = @{ email = 'ameene.touihri@gmail.com'; password = 'btm5-a68n-sb7p-3xh3' } |
+$body = @{ email = 'ameene.touihri@gmail.com'; password = (Read-Host -AsSecureString) } |
   ConvertTo-Json -Compress
 $r = Invoke-RestMethod -Uri 'https://tutortrack.enzonic.dev/api/auth/login' `
      -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 20

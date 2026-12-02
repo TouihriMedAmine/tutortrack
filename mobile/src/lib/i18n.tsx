@@ -118,6 +118,13 @@ const fr = {
   'homework.waitingReview': 'En attente de correction',
   'homework.noPhotos': 'Aucune photo envoyée.',
 
+  // The daily reminders, worded exactly like the server's own 19:00/19:05 jobs.
+  'reminder.homeworkTitle': 'Il te reste du travail à envoyer',
+  'reminder.homeworkBody': '{title} — envoie une photo de ton travail.',
+  'reminder.homeworkRejectedTitle': 'Ton devoir est à refaire — envoie une nouvelle photo',
+  'reminder.homeworkRejectedBody': '{title} — renvoie une photo de ton travail corrigé.',
+  'reminder.paymentTitle': 'Pense à recharger les séances',
+
   'notifications.title': 'Notifications',
   'notifications.markAllRead': 'Tout marquer comme lu',
   'notifications.empty': 'Aucune notification.',
@@ -292,6 +299,13 @@ const en: Record<TranslationKey, string> = {
   'homework.reviewNotePlaceholder': 'Almost! Exercise 4 is missing.',
   'homework.waitingReview': 'Waiting for review',
   'homework.noPhotos': 'No photo sent yet.',
+
+  // The daily reminders, worded exactly like the server's own 19:00/19:05 jobs.
+  'reminder.homeworkTitle': 'You still have work to submit',
+  'reminder.homeworkBody': '{title} — upload a photo of your work.',
+  'reminder.homeworkRejectedTitle': 'Your homework was sent back — upload a new photo',
+  'reminder.homeworkRejectedBody': '{title} — upload a new photo of the corrected work.',
+  'reminder.paymentTitle': 'Time to top up your sessions',
 
   'notifications.title': 'Notifications',
   'notifications.markAllRead': 'Mark all as read',
