@@ -16,3 +16,5 @@ deploy-artifact/
 mobile-releases/android/*.apk
 mobile-releases/android/*.aab
 mobile-releases/ios/*.ipa
+# The raw output of each build step: local scratch, regenerated every build.
+mobile-releases/build-logs/

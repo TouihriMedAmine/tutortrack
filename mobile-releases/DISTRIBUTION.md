@@ -5,10 +5,10 @@ short version of how each device gets the app.
 
 | # | User | Platform | File | Method |
 |---|------|----------|------|--------|
-| 1 | Tutor (you) | iPhone | `ios/TutorTrack-1.0.0.ipa` | Sideloadly / AltStore with a free Apple ID |
-| 2 | Client | iPhone | `ios/TutorTrack-1.0.0.ipa` | Sideloadly / AltStore with a free Apple ID |
-| 3 | Student / parent | Android | `android/TutorTrack-1.0.0.apk` | Copy the APK, install it |
-| 4 | Student / parent | Android | `android/TutorTrack-1.0.0.apk` | Copy the APK, install it |
+| 1 | Tutor (you) | iPhone | `ios/production.ipa` | Sideloadly / AltStore with a free Apple ID |
+| 2 | Client | iPhone | `ios/production.ipa` | Sideloadly / AltStore with a free Apple ID |
+| 3 | Student / parent | Android | `android/production.apk` | Copy the APK, install it |
+| 4 | Student / parent | Android | `android/production.apk` | Copy the APK, install it |
 
 **Cost: $0.** No Apple Developer Program, no Google Play, no store, no
 subscription of any kind. The price is a weekly re-sign on the two iPhones.
@@ -20,7 +20,7 @@ subscription of any kind. The price is a weekly re-sign on the two iPhones.
 The APK in `android/` is signed with a private release key and installs
 directly. Nothing else is required.
 
-1. Copy `TutorTrack-1.0.0.apk` to the phone (USB, a cloud drive, a chat
+1. Copy `production.apk` to the phone (USB, a cloud drive, a chat
    message — anything).
 2. Open it on the phone.
 3. Android asks you to allow installs from this source. Tap
@@ -33,11 +33,13 @@ updates like a normal app.
 **Checking the file arrived intact** (optional but recommended):
 
 ```
-sha256sum TutorTrack-1.0.0.apk     # Linux
-certutil -hashfile TutorTrack-1.0.0.apk SHA256   # Windows
+sha256sum production.apk     # Linux
+certutil -hashfile production.apk SHA256   # Windows
 ```
 
 Compare the result with `android/SHA256SUMS.txt`.
+
+Full step-by-step: [`ANDROID_INSTALLATION_GUIDE.md`](ANDROID_INSTALLATION_GUIDE.md).
 
 ### Updating later
 
@@ -67,7 +69,8 @@ packages the result as an unsigned `.ipa`. The workflow holds **no secrets**:
 no Apple ID, no certificate, no provisioning profile. Your Apple Account is
 never seen by the repository or by CI.
 
-Full step-by-step: [`ios/README.md`](ios/README.md).
+Full step-by-step: [`IOS_INSTALLATION_GUIDE.md`](IOS_INSTALLATION_GUIDE.md)
+(how the `.ipa` is built: [`ios/README.md`](ios/README.md)).
 
 ### Install it
 
@@ -166,8 +169,13 @@ The Expo side is already prepared for that route: the project is linked
 | 4 | Re-sign every ~6 days | Apple's 7-day limit on free signatures | You |
 | 5 | Set `EXPO_ACCESS_TOKEN` in the Enzo panel env vars | enables the server's push (Android, and iOS only if you ever pay) | You — a secret, never shared with an agent |
 | 6 | Install the Android APK on the two Android phones | direct install | Anyone |
+| 7 | **Rotate `MODERATOR_PASSWORD` in the Enzo panel** | the old value is in the public git history and must be considered compromised | You — a secret, never shared with an agent |
+| 8 | Decide on the git-history cleanup | the old value stays readable until the history is rewritten | You |
 
-Steps 1, 3 and 4 are the weekly ritual. Everything else is done.
+Steps 1, 3 and 4 are the weekly ritual. Steps 5 and 7 are panel actions that
+take a minute each. Steps 7 and 8 are explained in
+[`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
+[`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md).
 
 ## What is **not** required
 

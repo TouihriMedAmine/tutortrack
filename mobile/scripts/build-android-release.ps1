@@ -65,19 +65,34 @@ function Write-Step([string] $message) {
   exit code.
 
 .DESCRIPTION
-  Two failure modes are avoided here.
+  The redirection is done **inside a generated .cmd wrapper**, not by .NET.
+  That detail is the whole point of this function.
 
-  1. **The pipe hang.** A pipeline (`& gradlew | Out-String`) returns when the
-     *pipe* closes, not when the process exits. Gradle starts a background
-     daemon that inherits the handles of the build, so the pipe stays open for
-     as long as that daemon lives — hours — and the caller looks hung even
-     though the build finished minutes ago. Redirecting to files means the
-     daemon inherits a file handle instead, which nobody waits on.
+  Three different waits are involved, and only one of them is the right one:
 
-  2. **The tree wait.** `Start-Process -Wait` waits for the whole process
-     tree, and the Gradle daemon is a detached child of the build, so it
-     would wait for the daemon too. `$process.WaitForExit()` waits for the
-     build itself, which is what the caller actually means.
+  1. **A pipeline** (`& gradlew | Out-String`) returns when the *pipe*
+     closes, not when the process exits. The pipe stays open for as long as
+     the Gradle daemon that inherited it is alive — hours — so the caller
+     looks hung even though the build finished minutes ago.
+
+  2. **`Start-Process -Wait`** waits for the whole process *tree*, and the
+     Gradle daemon is a detached child of the build, so it would wait for the
+     daemon too.
+
+  3. **.NET's `Process.WaitForExit()` with no timeout** waits for the process
+     *and* for the redirected standard streams to reach EOF. When .NET does
+     the redirection, the Gradle daemon inherits the client's standard
+     handles, so that EOF never arrives while the daemon lives — the build
+     is finished, the wrapper is gone, and the wait still blocks. This is the
+     one that bites.
+
+  Redirecting inside `cmd.exe` avoids all three: .NET has no stream to
+  flush, so the wait is purely "has the build process exited?". The daemon
+  may still hold the *log file* open afterwards — nobody waits on a file, so
+  that is harmless.
+
+  The bounded overload is used as a safety net, so a genuinely hung build is
+  reported as such instead of blocking forever.
 
   The Gradle daemon is deliberately left running: it is what makes the next
   build fast, and this script never stops it.
@@ -88,19 +103,49 @@ function Invoke-LoggedProcess {
     [Parameter(Mandatory = $true)][string[]] $ArgumentList,
     [Parameter(Mandatory = $true)][string] $WorkingDirectory,
     [Parameter(Mandatory = $true)][string] $LogPrefix,
-    [int] $Tail = 30
+    [int] $Tail = 30,
+    [int] $TimeoutSeconds = 3600
   )
 
   $stdoutPath = "$LogPrefix.out.log"
   $stderrPath = "$LogPrefix.err.log"
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogPrefix) | Out-Null
 
-  $process = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList `
-    -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
-    -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+  # The wrapper records exactly what was run, next to the logs.
+  $wrapperPath = "$LogPrefix.cmd"
+  $quotedArgs = ($ArgumentList | ForEach-Object { '"' + $_ + '"' }) -join ' '
+  $wrapper = @(
+    '@echo off',
+    "cd /d `"$WorkingDirectory`"",
+    "call `"$FilePath`" $quotedArgs > `"$stdoutPath`" 2> `"$stderrPath`"",
+    'exit /b %ERRORLEVEL%'
+  ) -join "`r`n"
+  [System.IO.File]::WriteAllText(
+    $wrapperPath, $wrapper + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
-  $process.WaitForExit()
+  # No -RedirectStandardOutput / -RedirectStandardError here: the redirection
+  # belongs to the wrapper, so .NET has nothing to flush and WaitForExit()
+  # returns as soon as the build process is gone.
+  #
+  # The wrapper path is quoted explicitly: Start-Process in Windows
+  # PowerShell 5.1 does not quote an argument that contains a space, and
+  # cmd.exe would then try to run only the first word of the path.
+  $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+    -ArgumentList @('/d', '/c', "`"$wrapperPath`"") `
+    -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru
+
+  # Touching the Handle caches it. Without this, the process object releases
+  # the handle when the process exits and ExitCode comes back empty — the
+  # build would look like it succeeded whatever it did.
+  $null = $process.Handle
+
+  if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+    throw "The step did not finish within $TimeoutSeconds seconds. See $stdoutPath"
+  }
   $exitCode = $process.ExitCode
+  if ($null -eq $exitCode) {
+    throw "The exit code of $FilePath could not be read. See $stdoutPath"
+  }
 
   Write-Host "  exit code : $exitCode"
   Write-Host "  log       : $stdoutPath"
@@ -200,11 +245,10 @@ Write-Step 'Building (this compiles the native code, it takes a while)'
 $gradlew = Join-Path $mobileDir 'android\gradlew.bat'
 if (-not (Test-Path $gradlew)) { throw "The Gradle wrapper is missing: $gradlew" }
 
-# `gradlew.bat` is a batch file, so it runs through cmd.exe. The arguments
-# after /c are the command line, exactly as they would be typed.
+# `gradlew.bat` is a batch file; the helper's wrapper calls it through cmd.exe.
 $gradleExit = Invoke-LoggedProcess `
-  -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
-  -ArgumentList @('/d', '/c', 'gradlew.bat', 'assembleRelease', 'bundleRelease',
+  -FilePath $gradlew `
+  -ArgumentList @('assembleRelease', 'bundleRelease',
     "-PreactNativeArchitectures=$($Abis -join ',')", '--stacktrace') `
   -WorkingDirectory (Join-Path $mobileDir 'android') `
   -LogPrefix (Join-Path $logDir 'gradle')
@@ -236,12 +280,13 @@ $apksigner = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Director
   Select-Object -First 1
 
 if ($apksigner) {
-  # apksigner is a batch file that writes part of its output to stderr. It runs
-  # through cmd.exe with the output redirected to files, so the exit code comes
-  # from the process itself instead of $LASTEXITCODE.
+  # apksigner is a batch file that writes part of its output to stderr. The
+  # helper's wrapper runs it through cmd.exe with the output redirected to
+  # files, so the exit code comes from the process itself instead of
+  # $LASTEXITCODE.
   $verifyExit = Invoke-LoggedProcess `
-    -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
-    -ArgumentList @('/d', '/c', $apksigner, 'verify', '--verbose', '--print-certs', $apkTarget) `
+    -FilePath $apksigner `
+    -ArgumentList @('verify', '--verbose', '--print-certs', $apkTarget) `
     -WorkingDirectory $androidOut `
     -LogPrefix (Join-Path $logDir 'apksigner')
 

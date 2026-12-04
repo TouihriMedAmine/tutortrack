@@ -5,8 +5,9 @@
  * in the platform keystore rather than in plain text:
  *
  * - **iOS** — the Keychain, via `expo-secure-store`.
- * - **Android** — `EncryptedSharedPreferences`, backed by a key held in the
- *   Android keystore.
+ * - **Android** — AES-GCM ciphertext in the app's private preferences, with the
+ *   AES key generated in and held by the Android keystore
+ *   (`expo-secure-store`'s `AESEncryptor`).
  *
  * Two things keep this safe to ship:
  *

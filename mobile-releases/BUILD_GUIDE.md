@@ -12,11 +12,19 @@ workspace/
 │  ├─ plugins/
 │  │  └─ withAndroidReleaseSigning.js   # signs release builds with the private key
 │  ├─ scripts/
-│  │  ├─ build-android-release.ps1       # signed APK + AAB on Windows
-│  │  └─ build-ios-release.ps1           # EAS cloud build
+│  │  └─ build-android-release.ps1       # signed APK + AAB on Windows
 │  └─ credentials/         # gitignored: the keystore and its password
+├─ .github/workflows/
+│  └─ ios-ipa.yml          # unsigned iOS .ipa, built on a macOS runner
 └─ mobile-releases/        # the artifacts and the documentation
+    ├─ android/            # production.apk, production.aab
+    ├─ ios/                # production.ipa
+    └─ build-logs/         # the raw output of every build step
 ```
+
+The deliverable names are fixed — `production.apk`, `production.aab`,
+`production.ipa` — so a script or a person always knows what to look for,
+whatever version number the app carries.
 
 ---
 
@@ -31,6 +39,7 @@ workspace/
 | Gradle | 9.4.1 | downloaded automatically by the wrapper |
 | Expo account | free | `touihrimedamine` — already created |
 | Apple Developer Program | **not needed** | the iOS build is unsigned and signed locally with a free Apple ID |
+| Apple ID (free) | needed on **one** PC | signs the `.ipa` for both iPhones, 7-day validity |
 
 Check the toolchain:
 
@@ -69,6 +78,34 @@ never points at `localhost` unless you ask for it on purpose.
 
 The app can still be repointed at runtime from *Profile → Server*, which is
 handy when the hosted server moves.
+
+### Where the login token is stored
+
+The session token used to be written to `AsyncStorage`, which is a plain file
+in the app's sandbox and is included in Android's cloud backup. It is now kept
+in the platform keystore through `expo-secure-store`:
+
+| Platform | Storage |
+|---|---|
+| Android | AES-GCM ciphertext in the app's private preferences, with the AES key generated in and held by the **Android keystore** (`expo-secure-store`'s `AESEncryptor`) |
+| iOS | the iOS Keychain (`kSecClassGenericPassword`) |
+
+* `mobile/src/lib/token-storage.ts` — read/write/clear + a one-off migration
+  from the old `AsyncStorage` value.
+* `mobile/src/lib/auth.tsx` — uses that module instead of `AsyncStorage`.
+
+Two things keep this safe on a reinstalled or restored app:
+
+* `android.allowBackup` is `false` in `app.json`, so the app's data is never
+  uploaded to Google Drive, and a restored copy cannot resurrect an old token;
+* `expo-secure-store` writes `secure_store_backup_rules.xml` and
+  `secure_store_data_extraction_rules.xml`, which exclude the encrypted
+  preferences from both the legacy and the modern Android backup paths.
+
+If `expo-secure-store` is unavailable (a very unusual rooted device, or a
+misconfigured native build), the module falls back to `AsyncStorage` instead of
+crashing: the app keeps working, it just loses the extra protection. The
+migration is one-way and only runs when an old token exists.
 
 ### The Android signing key
 
@@ -115,6 +152,15 @@ TUTORTRACK_UPLOAD_KEY_ALIAS
 TUTORTRACK_UPLOAD_KEY_PASSWORD
 ```
 
+The release certificate is pinned by its SHA-256 fingerprint:
+
+```
+cc88cd87db9fc45a5f08de6e89021a08de83079964122007134c7997be8afb8a
+```
+
+The build script refuses to publish an APK that does not carry exactly that
+certificate, so a debug-signed APK can never end up in `mobile-releases/`.
+
 ### How the signing config reaches Gradle
 
 `expo prebuild` writes an `android/app/build.gradle` in which the `release`
@@ -150,14 +196,61 @@ cd mobile
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1
 ```
 
-The script:
+Run the script **directly**, do not pipe its output into another command.
 
-1. reads the credentials (environment first, then `credentials/keystore.properties`),
-2. runs `expo prebuild --platform android --clean` so the signing plugin is applied,
-3. runs `gradlew assembleRelease bundleRelease` for `arm64-v8a` and `armeabi-v7a`,
-4. copies the APK and the AAB into `mobile-releases/android/`,
-5. verifies the signature with `apksigner`,
+### What the script does
+
+1. reads the signing credentials (environment first, then
+   `credentials/keystore.properties`) and stops with a clear error if any of
+   the four is missing,
+2. runs `expo prebuild --platform android --clean --no-install` so the signing
+   plugin, the `expo-secure-store` plugin and `allowBackup="false"` are applied,
+3. runs `gradlew assembleRelease bundleRelease` for `arm64-v8a` and
+   `armeabi-v7a`,
+4. copies the APK and the AAB into `mobile-releases/android/` as
+   `production.apk` and `production.aab`,
+5. verifies the signature with `apksigner` **and** compares the certificate
+   fingerprint against the pinned release key,
 6. writes `mobile-releases/android/SHA256SUMS.txt`.
+
+### The Windows hang, and how it is fixed
+
+The old script piped the Gradle output through `Out-String` and waited with
+`Start-Process -Wait`. Both were wrong for Gradle, and together they made the
+build look stuck for hours:
+
+* a **pipeline** returns when the *pipe* closes, and the Gradle daemon that
+  Gradle spawns inherits the pipe's handles — the pipe stays open for as long
+  as the daemon lives, so the reader never finishes;
+* `Start-Process -Wait` waits for the whole **process tree**, and the Gradle
+  daemon is a detached child of the build, so it waits for the daemon too.
+
+The fix is the `Invoke-LoggedProcess` helper in the script:
+
+```powershell
+$process = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList `
+  -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
+  -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+$process.WaitForExit()
+$exitCode = $process.ExitCode
+```
+
+Output goes to **files**, so the daemon inherits a file handle that nobody
+waits on; the wait is on the build process itself, and the real exit code comes
+from the process object instead of `$LASTEXITCODE`. The Gradle daemon is
+deliberately left running — it is what makes the next build fast, and the
+script never stops it.
+
+Every step writes its raw output to `mobile-releases/build-logs/`:
+
+| File | Content |
+|---|---|
+| `prebuild.out.log` / `prebuild.err.log` | the `expo prebuild` output |
+| `gradle.out.log` / `gradle.err.log` | the Gradle build output |
+| `apksigner.out.log` / `apksigner.err.log` | the signature verification |
+
+When a step fails, the script prints the tail of both logs and the exit code,
+so the cause is in the log file, not in the scrollback.
 
 Useful switches:
 
@@ -168,9 +261,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-releas
 # point at another server
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1 -ApiBaseUrl https://example.com/api
 
-# skip prebuild when only JavaScript changed
+# skip prebuild when only the JavaScript changed
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1 -NoPrebuild
+
+# write the logs somewhere else
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1 -LogDir C:\temp\tutortrack-logs
 ```
+
+> `-NoPrebuild` is only safe when the native project is already up to date. If
+> `app.json`, `package.json` or anything under `mobile/plugins/` changed, run
+> the script **without** it.
 
 The first build downloads Gradle and compiles the native code, which takes
 15–40 minutes depending on the machine. Later builds are much faster.
@@ -178,9 +278,9 @@ The first build downloads Gradle and compiles the native code, which takes
 Outputs:
 
 ```
-mobile-releases/android/TutorTrack-<version>.apk   # install directly
-mobile-releases/android/TutorTrack-<version>.aab   # for a future Play Store upload
-mobile-releases/android/SHA256SUMS.txt
+mobile-releases/android/production.apk    # install directly on the phones
+mobile-releases/android/production.aab    # for a future Play Store upload
+mobile-releases/android/SHA256SUMS.txt    # checksums for both files
 ```
 
 ### Manual equivalent
@@ -190,7 +290,7 @@ cd mobile
 $env:EXPO_PUBLIC_API_BASE_URL = 'https://tutortrack.enzonic.dev/api'
 $env:TUTORTRACK_UPLOAD_STORE_FILE = (Resolve-Path .\credentials\tutortrack-release.keystore).Path
 # ... the other three variables
-npx expo prebuild --platform android --clean
+npx expo prebuild --platform android --clean --no-install
 cd android
 .\gradlew.bat assembleRelease bundleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"
 ```
@@ -227,7 +327,7 @@ The workflow itself:
 3. runs `npx pod-install` in `mobile/ios`,
 4. compiles with `xcodebuild -sdk iphoneos -destination 'generic/platform=iOS'`
    and `CODE_SIGNING_ALLOWED=NO`,
-5. zips the `.app` into `Payload/` → `TutorTrack-1.0.0.ipa`,
+5. zips the `.app` into `Payload/` → `production.ipa`,
 6. verifies the bundle id, the version, the device (not simulator) binary, the
    embedded JS bundle (must contain the API URL and no `localhost`) and the
    absence of a provisioning profile,
@@ -235,6 +335,10 @@ The workflow itself:
 
 `EXPO_PUBLIC_API_BASE_URL` is set in the workflow's environment, so the
 shipped bundle points at the hosted API and never at `localhost`.
+
+The workflow holds **no secrets** — no Apple ID, no certificate, no token. The
+artifact is retained for 14 days and is deleted as soon as it has been
+downloaded.
 
 ### Build profiles (EAS)
 
@@ -267,12 +371,26 @@ The Expo account is already prepared for that route:
 | Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
 | Written to | `mobile/app.json` → `extra.eas.projectId`, plus `owner: "tutortrack"` |
 
-See [DISTRIBUTION.md](DISTRIBUTION.md) and [`ios/README.md`](ios/README.md) for
-the phone-side steps.
+See [DISTRIBUTION.md](DISTRIBUTION.md),
+[IOS_INSTALLATION_GUIDE.md](IOS_INSTALLATION_GUIDE.md) and
+[`ios/README.md`](ios/README.md) for the phone-side steps.
 
 ---
 
 ## 5. Before you ship a new version
+
+Bump the version numbers in `mobile/app.json` first:
+
+```json
+"version": "1.0.1",
+"android": { "versionCode": 3 },
+"ios": { "buildNumber": "3" }
+```
+
+`versionCode` must always increase, otherwise Android refuses to install the
+new build over the old one.
+
+Then run the checks:
 
 ```powershell
 cd mobile
@@ -307,6 +425,12 @@ See `../deploy/README.md` for the full procedure.
 still in place. Run the script without `-NoPrebuild`, or check that
 `TUTORTRACK_UPLOAD_*` were set.
 
+**The build seems to hang after Gradle finishes**
+It is not hanging: a stale pipe is still open because the Gradle daemon
+inherited it. The current script does not pipe anything, and writes the logs to
+`mobile-releases/build-logs/` instead. If you ever write a new wrapper, use
+`Invoke-LoggedProcess` rather than a pipeline.
+
 **Gradle fails with `SDK location not found`**
 `ANDROID_HOME` is not set. Point it at the SDK and open a new shell.
 
@@ -323,4 +447,10 @@ Check the address in *Profile → Server*. It should be
 The server needs `EXPO_ACCESS_TOKEN` in the panel's environment variables, and
 the app needs a development build (Expo Go cannot receive remote push on
 Android since SDK 53). On iOS, push additionally requires a paid Apple
-Developer membership.
+Developer membership; the free build uses local notifications instead — see
+[IOS_INSTALLATION_GUIDE.md](IOS_INSTALLATION_GUIDE.md).
+
+**The app asks to log in again after an update**
+The token was migrated from `AsyncStorage` to the keystore. If the migration
+finds nothing — for example on a device where the old app was never launched
+with the new build — the user simply logs in once.

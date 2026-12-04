@@ -1,9 +1,12 @@
 # TutorTrack — iOS build (free route, no App Store)
 
-The iOS half of the private deployment. **No Apple Developer Program, no
-$99/year, nothing published to the App Store.** The app is built as an
-**unsigned `.ipa`** on GitHub's macOS runners (free and unlimited for public
+The build side of the iOS half of the private deployment. **No Apple Developer
+Program, no $99/year, nothing published to the App Store.** The app is built as
+an **unsigned `.ipa`** on GitHub's macOS runners (free and unlimited for public
 repositories) and signed on your own Windows PC with a **free Apple ID**.
+
+> **The phone-side steps live in [`../IOS_INSTALLATION_GUIDE.md`](../IOS_INSTALLATION_GUIDE.md).**
+> This file explains *how the `.ipa` is produced* and what it contains.
 
 | Step | State |
 |---|---|
@@ -39,7 +42,7 @@ GitHub Actions (macOS runner)     your Windows PC                  the iPhone
 ──────────────────────────        ───────────────                  ─────────
 expo prebuild --platform ios
 xcodebuild  (unsigned, device)
-zip  →  TutorTrack-1.0.0.ipa
+zip  →  production.ipa
                     ── download ──▶ Sideloadly
                                     + your free Apple ID
                                     + the phone over USB
@@ -54,18 +57,21 @@ repository or the CI.
 
 ## Step 1 — build the `.ipa`
 
-The built file is already in this folder:
+The built file is in this folder:
 
 ```
-mobile-releases/ios/TutorTrack-1.0.0.ipa   17 340 253 bytes (16.5 MB)
-sha256: bf37bcca1098ee3edf1562ef3e2f3c2315349d7b8f791d1ed8a41461349ed2a0
+mobile-releases/ios/production.ipa
 ```
 
 Check it before you sign it:
 
 ```powershell
-Get-FileHash .\TutorTrack-1.0.0.ipa -Algorithm SHA256
+Get-FileHash .\production.ipa -Algorithm SHA256
 ```
+
+The exact size and SHA-256 of the shipped file are in
+[`SHA256SUMS.txt`](SHA256SUMS.txt) and in
+[`../DEPLOYMENT_REPORT.md`](../DEPLOYMENT_REPORT.md).
 
 The workflow runs automatically on every push to `master` that touches the
 mobile app. To run it by hand:
@@ -75,7 +81,7 @@ mobile app. To run it by hand:
 3. **Run workflow** → wait ~15–20 minutes (the first run compiles everything
    from scratch; later runs are faster).
 4. When it turns green, open the run → **Artifacts** → download
-   `tutortrack-ios-unsigned-ipa` → it contains `TutorTrack-1.0.0.ipa`.
+   `tutortrack-ios-unsigned-ipa` → it contains `production.ipa`.
 
 From a terminal, the same thing with the GitHub CLI:
 
@@ -117,59 +123,20 @@ That needs a Mac. On Windows, use the workflow.
 
 ## Step 2 — sign it and install it
 
-### What you need
+Full instructions, with the two-phone plan and the weekly renewal, are in
+[`../IOS_INSTALLATION_GUIDE.md`](../IOS_INSTALLATION_GUIDE.md). In short:
 
-* The `TutorTrack-1.0.0.ipa` from step 1.
-* **Your Apple ID** (the normal iCloud one is fine).
-* A USB cable for the phone.
-* [Sideloadly](https://sideloadly.io) (Windows, free) — or
-  [AltStore](https://altstore.io) + AltServer, which renews the signature
-  automatically.
-* The phone on **iOS 16.4 or newer** (Expo SDK 58's minimum) with
-  **Developer Mode** switched on.
+1. install [Sideloadly](https://sideloadly.io) (Windows, free) or
+   [AltStore](https://altstore.io) + AltServer,
+2. plug the iPhone into the PC by USB and trust the computer on the phone,
+3. drag `production.ipa` into Sideloadly, enter your Apple ID, press **Start**
+   (use the *Apple ID* mode, not *Advanced*),
+4. on the iPhone: **Settings → Privacy & Security → Developer Mode → on**,
+   then restart and confirm.
 
-### With Sideloadly
-
-1. Install Sideloadly and open it.
-2. Plug the iPhone into the PC and **trust the computer** on the phone
-   (Settings → General → VPN & Device Management).
-3. Drag `TutorTrack-1.0.0.ipa` onto the Sideloadly window.
-4. Enter your Apple ID and password. With two-factor authentication on,
-   Sideloadly asks for the code sent to your other devices — an
-   **app-specific password** works too.
-5. Leave the **Apple ID** mode (not *Advanced*) and press **Start**.
-6. On the iPhone: **Settings → Privacy & Security → Developer Mode → on**, then
-   restart and confirm.
-
-Sideloadly keeps your session, so renewing later is just "connect the phone
-and press Start again". It also has a background daemon that re-signs before
-the profile expires — the computer has to be on and the phone connected.
-
-### With AltStore (recommended for the long run)
-
-AltStore refreshes installed apps by itself, so the weekly chore disappears:
-
-1. Install **AltServer** on the PC and **AltStore** on the phone (AltServer
-   installs it over USB the first time).
-2. Keep AltServer running, on the same Wi-Fi as the phone.
-3. In AltStore → **My Apps** → **+** → pick `TutorTrack-1.0.0.ipa`, sign in with
-   the free Apple ID.
-4. AltStore then refreshes the signature automatically before it expires.
-
-**Free Apple Account limits** (Apple's own numbers) — they all fit this use
-case:
-
-| Limit | Free Apple Account | What it means here |
-|---|---|---|
-| Validity of an installed app | **7 days** | re-sign every ~6 days |
-| Apps installed per device | 3 | one app — fine |
-| App IDs registered at a time | 10 (each expiring after 7 days) | one app — fine |
-| Devices registered at a time | 3 (each expiring after 7 days) | **your 2 iPhones fit, one slot spare** |
-| Remote push notifications | **not available** | see the next section |
-
-Both iPhones can be registered against **your** Apple Account (3 device slots),
-and you re-sign both once a week. The alternative is that each person signs
-with their own Apple ID.
+The `.ipa` is unsigned **on purpose**. Sideloadly (or AltStore) applies the
+personal-team signature; an `.ipa` that already carried a provisioning profile
+would be rejected.
 
 ---
 
@@ -178,7 +145,7 @@ with their own Apple ID.
 Apple only allows the **push** capability for paid members, so a free Apple ID
 can never receive a remote push. That is the one thing this route cannot do.
 
-**What was done about it.** The app now schedules the two daily reminders as
+**What was done about it.** The app schedules the two daily reminders as
 **local notifications** on iOS — they need no push service, the OS keeps them
 on the device and fires them even with the app closed:
 
@@ -204,7 +171,7 @@ identical on both platforms.
 ## Updating the app later
 
 1. Push the change to `master` (or run the workflow by hand).
-2. Download the new `TutorTrack-1.0.0.ipa`.
+2. Download the new `production.ipa`.
 3. Re-install it over the old one with Sideloadly/AltStore.
 
 Re-installing keeps the login session and the data. The Android APK is signed
@@ -222,6 +189,7 @@ renewed every week anyway, so an update costs the same effort as a renewal.
 | The install fails with a code-signing error | the `.ipa` is not the unsigned one | re-download the artifact from the CI run and check the checksum |
 | "Developer Mode" is off | required since iOS 16 | Settings → Privacy & Security → Developer Mode, then restart |
 | The app installs but shows no data | the server URL is wrong | Profile → Server → `https://tutortrack.enzonic.dev/api` |
+| The 19:00 reminder did not fire today | a local notification must be scheduled before it can fire | open the app once today |
 
 ---
 
@@ -233,10 +201,11 @@ renewed every week anyway, so an update costs the same effort as a renewal.
 | Expo account | `touihrimedamine` (the project ID is baked in) |
 | Project ID | `a2072b34-a3a9-4538-9469-21b42ea40d5c` |
 | Bundle identifier | `com.tutortrack.app` |
-| App version | 1.0.0 (1) |
+| App version | 1.0.0 (build 2) |
 | API base URL | `https://tutortrack.enzonic.dev/api` (inlined in the JS bundle) |
 | Minimum iOS | 16.4 |
 | Signing | **none in the `.ipa`** — your free Apple ID signs it on install |
+| Token storage | iOS Keychain (`expo-secure-store`) |
 | Android signature | not used by this build |
 
 ## Known iOS-specific notes
