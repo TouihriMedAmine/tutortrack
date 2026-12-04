@@ -117,10 +117,10 @@ That replay has **already been done and verified** on this machine. The branch
 `cleanup-verify` is ready to push:
 
 ```
-cleanup-verify    942a9af   Document the security cycle and fix the Windows build hang
+cleanup-verify    9f7f7b1   Ship the final .ipa built from the final commit and correct the permission list
 ```
 
-* 13 commits (the 12 rewritten ones + the documentation commit),
+* 16 commits (the 12 rewritten ones + the 4 that landed afterwards),
 * the file content is **identical** to `master` — `git diff master cleanup-verify`
   is empty,
 * a full scan of every commit finds **0** matches for the exposed pattern.
