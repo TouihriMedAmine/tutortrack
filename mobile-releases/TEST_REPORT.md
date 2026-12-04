@@ -554,12 +554,12 @@ files), the same tree, the same messages, authors and dates, and **zero**
 matches for the pattern. `master` was left at the published `e550078` (an
 identical tree) so normal pushes still work, and **nothing was force-pushed**.
 
-`master` then moved on to `7bc2964`, so the cleaned history was replayed on top
-of it — branch `cleanup-verify` = `9f7f7b1`:
+`master` then moved on, so the cleaned history was replayed on top of it — the
+branch `cleanup-verify` holds the result:
 
 | Check | Result |
 |---|---|
-| Commits | 16 (the 12 rewritten + the 4 that landed afterwards) |
+| Commits | the 12 rewritten ones + every commit that landed afterwards |
 | `git diff master cleanup-verify` | **empty** — identical content |
 | Full scan of every commit | **0** matches |
 

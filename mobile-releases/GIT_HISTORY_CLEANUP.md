@@ -113,17 +113,42 @@ the copy; the rotation invalidates it. Do the rotation first.
 > `2ed9bcc` (the documentation commit). Pushing `history-cleanup` straight to
 > `master` would **drop that commit**.
 
-That replay has **already been done and verified** on this machine. The branch
-`cleanup-verify` is ready to push:
+So the replay has to happen first. It has been run and verified on this
+machine — the branch `cleanup-verify` holds the result — but because every new
+commit to `master` invalidates it, the procedure below is written to be
+**re-runnable and self-verifying** rather than tied to a SHA. Run all three
+steps; do not skip step 2.
 
-```
-cleanup-verify    9f7f7b1   Ship the final .ipa built from the final commit and correct the permission list
+```powershell
+# 1. replay every commit that landed after e550078 onto the cleaned history
+git switch -C cleanup-apply history-cleanup
+git rebase --onto history-cleanup e550078 cleanup-apply
+
+# 2. VERIFY - both of these must pass
+git diff master cleanup-apply --stat                       # must be EMPTY
+python .\mobile-releases\scan_history.py . cleanup-apply   # must be 0 matches
+
+# 3. approve the force-push
+git push --force-with-lease origin cleanup-apply:master
+
+# then bring the local branches in line
+git switch master
+git reset --hard origin/master
+git branch -D cleanup-apply
+git branch -D history-cleanup
 ```
 
-* 16 commits (the 12 rewritten ones + the 4 that landed afterwards),
-* the file content is **identical** to `master` — `git diff master cleanup-verify`
-  is empty,
-* a full scan of every commit finds **0** matches for the exposed pattern.
+Step 2 is the one that matters. `git diff master cleanup-apply` proves that
+nothing was lost; the scan proves that the password is gone. If the diff is
+**not** empty, **stop** — something else landed on `master` that the rebase
+did not pick up, and it has to be replayed by hand.
+
+`--force-with-lease` refuses to overwrite the remote if someone else pushed in
+the meantime — safer than a bare `--force`.
+
+> The branch `cleanup-verify` on this machine is exactly what step 1 produces.
+> If `master` has not moved since, you can push it directly:
+> `git push --force-with-lease origin cleanup-verify:master`.
 
 So the push itself is one command:
 
