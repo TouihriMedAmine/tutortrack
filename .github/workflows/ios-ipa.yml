@@ -136,9 +136,9 @@ jobs:
           rm -rf ipa
           mkdir -p ipa/Payload
           cp -R "$APP" ipa/Payload/
-          (cd ipa && zip -qry '../TutorTrack-1.0.0.ipa' Payload)
+          (cd ipa && zip -qry '../production.ipa' Payload)
 
-          ls -l TutorTrack-1.0.0.ipa
+          ls -l production.ipa
 
       - name: Verify the build
         working-directory: mobile
@@ -174,12 +174,12 @@ jobs:
           echo 'none'
 
           echo '== Checksum =='
-          shasum -a 256 TutorTrack-1.0.0.ipa
+          shasum -a 256 production.ipa
 
       - name: Upload the .ipa
         uses: actions/upload-artifact@v4
         with:
           name: tutortrack-ios-unsigned-ipa
-          path: mobile/TutorTrack-1.0.0.ipa
+          path: mobile/production.ipa
           if-no-files-found: error
           retention-days: 14

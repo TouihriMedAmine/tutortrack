@@ -32,7 +32,9 @@ param(
   # API base URL baked into the build.
   [string] $ApiBaseUrl = 'https://tutortrack.enzonic.dev/api',
   # Skip the `expo prebuild` step (faster when only the JS changed).
-  [switch] $NoPrebuild
+  [switch] $NoPrebuild,
+  # Where the build logs are written.
+  [string] $LogDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,10 +51,70 @@ $keystoreProps = Join-Path $credentialsDir 'keystore.properties'
 $keystoreFile = Join-Path $credentialsDir 'tutortrack-release.keystore'
 $releaseDir = Join-Path $repoRoot 'mobile-releases'
 $androidOut = Join-Path $releaseDir 'android'
+if (-not $LogDir) { $LogDir = Join-Path $releaseDir 'build-logs' }
+$logDir = $LogDir
 
 function Write-Step([string] $message) {
   Write-Host ''
   Write-Host "==> $message" -ForegroundColor Cyan
+}
+
+<#
+.SYNOPSIS
+  Runs a child process with its output redirected to files and returns its
+  exit code.
+
+.DESCRIPTION
+  Two failure modes are avoided here.
+
+  1. **The pipe hang.** A pipeline (`& gradlew | Out-String`) returns when the
+     *pipe* closes, not when the process exits. Gradle starts a background
+     daemon that inherits the handles of the build, so the pipe stays open for
+     as long as that daemon lives — hours — and the caller looks hung even
+     though the build finished minutes ago. Redirecting to files means the
+     daemon inherits a file handle instead, which nobody waits on.
+
+  2. **The tree wait.** `Start-Process -Wait` waits for the whole process
+     tree, and the Gradle daemon is a detached child of the build, so it
+     would wait for the daemon too. `$process.WaitForExit()` waits for the
+     build itself, which is what the caller actually means.
+
+  The Gradle daemon is deliberately left running: it is what makes the next
+  build fast, and this script never stops it.
+#>
+function Invoke-LoggedProcess {
+  param(
+    [Parameter(Mandatory = $true)][string] $FilePath,
+    [Parameter(Mandatory = $true)][string[]] $ArgumentList,
+    [Parameter(Mandatory = $true)][string] $WorkingDirectory,
+    [Parameter(Mandatory = $true)][string] $LogPrefix,
+    [int] $Tail = 30
+  )
+
+  $stdoutPath = "$LogPrefix.out.log"
+  $stderrPath = "$LogPrefix.err.log"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogPrefix) | Out-Null
+
+  $process = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList `
+    -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
+    -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+
+  $process.WaitForExit()
+  $exitCode = $process.ExitCode
+
+  Write-Host "  exit code : $exitCode"
+  Write-Host "  log       : $stdoutPath"
+
+  if ($exitCode -ne 0) {
+    Write-Host '  --- tail of the error log ---' -ForegroundColor Yellow
+    Get-Content $stderrPath -Tail $Tail -ErrorAction SilentlyContinue |
+      ForEach-Object { Write-Host "    $_" }
+    Write-Host '  --- tail of the output log ---' -ForegroundColor Yellow
+    Get-Content $stdoutPath -Tail $Tail -ErrorAction SilentlyContinue |
+      ForEach-Object { Write-Host "    $_" }
+  }
+
+  return $exitCode
 }
 
 # --- credentials -----------------------------------------------------------
@@ -122,31 +184,31 @@ Write-Host "  API base   : $ApiBaseUrl"
 
 if (-not $NoPrebuild) {
   Write-Step 'Regenerating the native project (expo prebuild)'
-  Push-Location $mobileDir
-  try {
-    & npx expo prebuild --platform android --clean --no-install
-    if ($LASTEXITCODE -ne 0) { throw "expo prebuild failed with exit code $LASTEXITCODE" }
-  } finally {
-    Pop-Location
-  }
+  $expoCli = Join-Path $mobileDir 'node_modules\expo\bin\cli'
+  if (-not (Test-Path $expoCli)) { throw "The Expo CLI is missing: $expoCli (run npm install first)" }
+  $prebuildExit = Invoke-LoggedProcess `
+    -FilePath (Get-Command node).Source `
+    -ArgumentList @($expoCli, 'prebuild', '--platform', 'android', '--clean', '--no-install') `
+    -WorkingDirectory $mobileDir `
+    -LogPrefix (Join-Path $logDir 'prebuild')
+  if ($prebuildExit -ne 0) { throw "expo prebuild failed with exit code $prebuildExit" }
 }
 
 # --- gradle ----------------------------------------------------------------
 
 Write-Step 'Building (this compiles the native code, it takes a while)'
-Push-Location (Join-Path $mobileDir 'android')
-try {
-  # Gradle writes progress and warnings to stderr; keep them out of the
-  # terminating-error path in Windows PowerShell 5.1.
-  $previousPreference = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  & .\gradlew.bat assembleRelease bundleRelease "-PreactNativeArchitectures=$($Abis -join ',')" --stacktrace
-  $gradleExit = $LASTEXITCODE
-  $ErrorActionPreference = $previousPreference
-  if ($gradleExit -ne 0) { throw "Gradle failed with exit code $gradleExit" }
-} finally {
-  Pop-Location
-}
+$gradlew = Join-Path $mobileDir 'android\gradlew.bat'
+if (-not (Test-Path $gradlew)) { throw "The Gradle wrapper is missing: $gradlew" }
+
+# `gradlew.bat` is a batch file, so it runs through cmd.exe. The arguments
+# after /c are the command line, exactly as they would be typed.
+$gradleExit = Invoke-LoggedProcess `
+  -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+  -ArgumentList @('/d', '/c', 'gradlew.bat', 'assembleRelease', 'bundleRelease',
+    "-PreactNativeArchitectures=$($Abis -join ',')", '--stacktrace') `
+  -WorkingDirectory (Join-Path $mobileDir 'android') `
+  -LogPrefix (Join-Path $logDir 'gradle')
+if ($gradleExit -ne 0) { throw "Gradle failed with exit code $gradleExit" }
 
 # --- collect ---------------------------------------------------------------
 
@@ -158,8 +220,9 @@ if (-not (Test-Path $apk)) { throw "APK not produced: $apk" }
 if (-not (Test-Path $aab)) { throw "AAB not produced: $aab" }
 
 New-Item -ItemType Directory -Force -Path $androidOut | Out-Null
-$apkTarget = Join-Path $androidOut "TutorTrack-$version.apk"
-$aabTarget = Join-Path $androidOut "TutorTrack-$version.aab"
+# The deliverable names are fixed, so a script can always find them.
+$apkTarget = Join-Path $androidOut 'production.apk'
+$aabTarget = Join-Path $androidOut 'production.aab'
 Copy-Item $apk $apkTarget -Force
 Copy-Item $aab $aabTarget -Force
 
@@ -173,23 +236,30 @@ $apksigner = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Director
   Select-Object -First 1
 
 if ($apksigner) {
-  # apksigner writes some of its output to stderr. Under
-  # $ErrorActionPreference = 'Stop' that is turned into a terminating error
-  # in Windows PowerShell 5.1, so relax it for the duration of the call.
-  $previousPreference = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  $verify = & $apksigner verify --verbose --print-certs $apkTarget 2>&1
-  $apksignerExit = $LASTEXITCODE
-  $ErrorActionPreference = $previousPreference
+  # apksigner is a batch file that writes part of its output to stderr. It runs
+  # through cmd.exe with the output redirected to files, so the exit code comes
+  # from the process itself instead of $LASTEXITCODE.
+  $verifyExit = Invoke-LoggedProcess `
+    -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+    -ArgumentList @('/d', '/c', $apksigner, 'verify', '--verbose', '--print-certs', $apkTarget) `
+    -WorkingDirectory $androidOut `
+    -LogPrefix (Join-Path $logDir 'apksigner')
 
-  if ($apksignerExit -ne 0) { throw 'apksigner could not verify the APK signature.' }
+  if ($verifyExit -ne 0) { throw 'apksigner could not verify the APK signature.' }
+
+  $verify = Get-Content (Join-Path $logDir 'apksigner.out.log') -ErrorAction SilentlyContinue
   $verify | ForEach-Object { Write-Host "  $_" }
 
   # A debug-signed APK verifies just as well as a release-signed one, so the
   # signature check alone is not enough. Pin the fingerprint of the release key
-  # and refuse to ship anything else.
+  # and refuse to ship anything else. apksigner splits its output across both
+  # streams, so both logs are searched.
+  $verifyText = @(
+    Get-Content (Join-Path $logDir 'apksigner.out.log') -ErrorAction SilentlyContinue
+    Get-Content (Join-Path $logDir 'apksigner.err.log') -ErrorAction SilentlyContinue
+  ) | Out-String
   $digestMatch = [regex]::Match(
-    ($verify | Out-String),
+    $verifyText,
     'certificate SHA-256 digest:\s*([0-9a-fA-F]+)')
   if (-not $digestMatch.Success) {
     throw 'Could not read the certificate SHA-256 digest from the APK.'

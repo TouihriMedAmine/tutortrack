@@ -1,15 +1,14 @@
 /**
- * Authentication state: JWT in AsyncStorage, user profile from the server.
+ * Authentication state: the JWT in the platform keystore, the user profile
+ * from the server.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { api, ApiError, setAuthToken } from './api';
+import { clearToken, readToken, writeToken } from './token-storage';
 import { useSettings } from './settings';
 import { User } from './types';
-
-const KEY_TOKEN = 'tutortrack.token';
 
 interface AuthValue {
   user: User | null;
@@ -31,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!settingsReady) return;
     let cancelled = false;
     (async () => {
-      const token = await AsyncStorage.getItem(KEY_TOKEN).catch(() => null);
+      const token = await readToken().catch(() => null);
       if (!token) {
         if (!cancelled) setLoading(false);
         return;
@@ -42,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setUserState(me);
       } catch (error) {
         if (error instanceof ApiError && (error.status === 401 || error.status === 0)) {
-          await AsyncStorage.removeItem(KEY_TOKEN).catch(() => undefined);
+          await clearToken().catch(() => undefined);
           setAuthToken(null);
         }
       } finally {
@@ -57,13 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const { token, user: me } = await api.login(email.trim(), password);
     setAuthToken(token);
-    await AsyncStorage.setItem(KEY_TOKEN, token).catch(() => undefined);
+    await writeToken(token).catch(() => undefined);
     setUserState(me);
   }, []);
 
   const signOut = useCallback(async () => {
     setAuthToken(null);
-    await AsyncStorage.removeItem(KEY_TOKEN).catch(() => undefined);
+    await clearToken().catch(() => undefined);
     setUserState(null);
   }, []);
 
