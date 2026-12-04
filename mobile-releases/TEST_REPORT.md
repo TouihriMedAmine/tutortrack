@@ -554,8 +554,17 @@ files), the same tree, the same messages, authors and dates, and **zero**
 matches for the pattern. `master` was left at the published `e550078` (an
 identical tree) so normal pushes still work, and **nothing was force-pushed**.
 
-Applying it needs an explicit approval — `git push --force-with-lease origin
-history-cleanup:master`. See [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md).
+`master` then moved on to `2ed9bcc` (the documentation commit), so the cleaned
+history was replayed on top of it — branch `cleanup-verify` = `942a9af`:
+
+| Check | Result |
+|---|---|
+| Commits | 13 (the 12 rewritten + the documentation commit) |
+| `git diff master cleanup-verify` | **empty** — identical content |
+| Full scan of every commit | **0** matches |
+
+A full scan of `master` itself finds the password in exactly the 4 documented
+commits. See [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md).
 
 ### 6.2 The moderator password — rotation prepared, awaiting the panel
 

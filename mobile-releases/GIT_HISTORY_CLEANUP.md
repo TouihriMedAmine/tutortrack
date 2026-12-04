@@ -70,6 +70,11 @@ history-cleanup   52eec9f   Harden the app: keystore token, no auto-backup, dete
 `master` is **unchanged** and still matches `origin/master` exactly, so the
 normal push workflow is untouched until you decide.
 
+> `history-cleanup` was prepared when `master` was at `e550078`. `master` has
+> since moved on to `2ed9bcc` (the documentation commit), so the branch is one
+> commit behind — §3 Option A replays that commit onto the cleaned history
+> first, and the whole procedure has been run and verified locally.
+
 ### How it was rewritten
 
 The replacement is a **regular expression**, so the secret itself was never
@@ -103,18 +108,55 @@ the copy; the rotation invalidates it. Do the rotation first.
 
 ### Option A — apply the prepared history (recommended)
 
-```powershell
-# 1. approve the force-push
-git push --force-with-lease origin history-cleanup:master
+> **The prepared branch is one commit behind `master`.** `history-cleanup` was
+> created when `master` was at `e550078`; `master` has since moved to
+> `2ed9bcc` (the documentation commit). Pushing `history-cleanup` straight to
+> `master` would **drop that commit**.
 
-# 2. bring the local branch in line
-git checkout master
+That replay has **already been done and verified** on this machine. The branch
+`cleanup-verify` is ready to push:
+
+```
+cleanup-verify    942a9af   Document the security cycle and fix the Windows build hang
+```
+
+* 13 commits (the 12 rewritten ones + the documentation commit),
+* the file content is **identical** to `master` — `git diff master cleanup-verify`
+  is empty,
+* a full scan of every commit finds **0** matches for the exposed pattern.
+
+So the push itself is one command:
+
+```powershell
+git push --force-with-lease origin cleanup-verify:master
+
+# then bring the local branches in line
+git switch master
 git reset --hard origin/master
+git branch -D cleanup-verify
 git branch -D history-cleanup
 ```
 
 `--force-with-lease` refuses to overwrite the remote if someone else pushed in
 the meantime — safer than a bare `--force`.
+
+**If more commits land on `master` before you do this**, redo the replay so
+nothing is lost:
+
+```powershell
+git switch -c cleanup-apply history-cleanup
+git rebase --onto history-cleanup e550078 cleanup-apply
+
+# check that the result is still clean and complete
+git diff master cleanup-apply --stat          # must be EMPTY: same content
+python .\mobile-releases\scan_history.py . cleanup-apply   # must be 0 matches
+
+git push --force-with-lease origin cleanup-apply:master
+```
+
+If `git diff master cleanup-apply` is **not** empty, **stop** — something else
+landed on `master` and has to be replayed too (repeat the rebase with the new
+tip instead of `e550078`).
 
 ### Option B — redo the rewrite from scratch (if the branch was lost)
 
@@ -151,7 +193,11 @@ roughly three days, option A is the tidier end state.
 ## 4. Verification after applying
 
 ```powershell
-# 1. nothing matches any more, in any commit
+# 1. nothing matches any more, in any commit, on any branch
+python .\mobile-releases\scan_history.py
+#    -> CLEAN - no exposed password in any scanned commit
+
+# the same thing with plain git, if you prefer
 git grep -I -n -E "password[^,;]{0,30}[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}" $(git rev-list --all)
 
 # 2. the history still looks the same
@@ -161,6 +207,9 @@ git ls-tree -r --name-only master | Measure-Object -Line
 # 3. the working tree is unchanged
 git status
 ```
+
+`scan_history.py` prints only the commit id, the file and the line number of a
+match — never the value itself.
 
 ---
 

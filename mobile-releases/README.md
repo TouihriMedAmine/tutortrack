@@ -34,6 +34,7 @@ mobile-releases/
 ├─ TEST_REPORT.md               ← what was tested, what passed, what did not
 ├─ verify_apk.py                ← check the shipped APK (pure Python)
 ├─ verify_ipa.py                ← check the shipped .ipa (pure Python)
+├─ scan_history.py              ← scan every commit for the exposed password
 ├─ lint-report.txt              ← the full lint output for this release
 ├─ android/
 │  ├─ production.apk            install directly on a phone

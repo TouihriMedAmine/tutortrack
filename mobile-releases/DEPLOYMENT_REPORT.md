@@ -131,7 +131,7 @@ The exposed password appears in exactly **4 commits**, in one file
   pushes still work.
 
 **Nothing was force-pushed.** Applying it needs your explicit approval:
-`git push --force-with-lease origin history-cleanup:master`. The full
+`git push --force-with-lease origin cleanup-verify:master`. The full
 procedure, the verification steps and the three options are in
 [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md).
 
@@ -267,7 +267,7 @@ then rebuild both platforms.
 |---|---|---|
 | 1 | **Rotate `MODERATOR_PASSWORD`** in the Enzo panel, restart, then run `deploy\verify-password-rotation.ps1` | [`ENVIRONMENT_VARIABLES.md`](ENVIRONMENT_VARIABLES.md) §1.1 |
 | 2 | Set `EXPO_ACCESS_TOKEN` (and optionally `JWT_SECRET`) in the panel's environment variables | [`ENVIRONMENT_VARIABLES.md`](ENVIRONMENT_VARIABLES.md) |
-| 3 | Approve or decline the history cleanup: `git push --force-with-lease origin history-cleanup:master` | [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md) |
+| 3 | Approve or decline the history cleanup: `git push --force-with-lease origin cleanup-verify:master` | [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md) |
 | 4 | Install `android/production.apk` on the two Android phones | [`ANDROID_INSTALLATION_GUIDE.md`](ANDROID_INSTALLATION_GUIDE.md) |
 | 5 | Sign and install `ios/production.ipa` on the two iPhones, then re-sign every ~6 days | [`IOS_INSTALLATION_GUIDE.md`](IOS_INSTALLATION_GUIDE.md) |
 | 6 | Run the on-device acceptance test | [`TEST_REPORT.md`](TEST_REPORT.md) §7 |

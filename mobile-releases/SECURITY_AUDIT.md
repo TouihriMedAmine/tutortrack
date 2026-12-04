@@ -49,12 +49,14 @@ four commits:
 | `adc8ee3` | 2026-12-01 | `mobile-releases/TEST_REPORT.md` |
 
 **State today:** the file at the tip of `master` no longer contains it (the
-line now reads `password = (Read-Host -AsSecureString)`), and the same
-password was **rotated** — see F-2. The history still carries it.
+line now reads `password = (Read-Host -AsSecureString)`). The history still
+carries it, and the password has **not been rotated yet** — that is the
+outstanding action in F-2.
 
 **Remediation prepared and verified** — see
 [`GIT_HISTORY_CLEANUP.md`](GIT_HISTORY_CLEANUP.md). The cleaned history is
-already built locally on the branch `history-cleanup`; applying it needs one
+already built locally on the branch `cleanup-verify` (13 commits, identical
+content to `master`, zero matches in a full scan); applying it needs one
 approved force-push.
 
 **Important:** rotating the password is what actually protects the account.
