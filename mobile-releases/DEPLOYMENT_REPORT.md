@@ -32,7 +32,7 @@ treated as compromised. Steps: [`ENVIRONMENT_VARIABLES.md`](ENVIRONMENT_VARIABLE
 |---|---|---|---|
 | Android | `android/production.apk` | 54 341 482 bytes (51.8 MB) | `1bd924b45e649682d9cc86b0bf55ea1bc895ee41f4f84140475540ebede62af1` |
 | Android | `android/production.aab` | 45 562 414 bytes (43.5 MB) | `c501fdafb20ea79bbd9ff6bb1514c713de448707353e2b09f7ad913d2814f96c` |
-| iOS | `ios/production.ipa` | 17 364 932 bytes (16.6 MB) | `f92f32c535e1035998a0bb303dbd13c7af793fcfb03cc576721b307fd1c99473` |
+| iOS | `ios/production.ipa` | 17 364 917 bytes (16.6 MB) | `454325e13c6a28190ae56045235bd93a5678ba0b4ef3f2f1417e202bac19bb4d` |
 
 All three were produced by the **same commit**, so both platforms ship the same
 JavaScript. The APK and the AAB carry a byte-identical JS bundle

@@ -418,8 +418,8 @@ with a **free Apple ID**. Apple grants a free *personal team* signature for
 one's own devices; it is valid for **7 days** and is renewed by the
 sideloading tool. No Apple credential ever reaches the repository or CI.
 
-The workflow is `.github/workflows/ios-ipa.yml`. Run `47426875615`, started
-2026-12-04T21:15:52Z:
+The workflow is `.github/workflows/ios-ipa.yml`. Run `47436411160`, started
+2026-12-04T22:15:12Z — the run for the final commit:
 
 | Step | Command | Result |
 |---|---|---|
@@ -440,8 +440,8 @@ Xcode 26.3.
 | Property | Value |
 |---|---|
 | File | `ios/production.ipa` |
-| Size | 17 364 932 bytes (16.6 MB) |
-| SHA-256 | `f92f32c535e1035998a0bb303dbd13c7af793fcfb03cc576721b307fd1c99473` |
+| Size | 17 364 917 bytes (16.6 MB) |
+| SHA-256 | `454325e13c6a28190ae56045235bd93a5678ba0b4ef3f2f1417e202bac19bb4d` |
 | Bundle identifier | `com.tutortrack.app` |
 | Version | 1.0.0 (**build 2**) |
 | Minimum iOS | 16.4 |

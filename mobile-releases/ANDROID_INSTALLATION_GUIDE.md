@@ -61,7 +61,7 @@ somewhere private and separate from the repository.
 | Minimum Android | 7.0 (API 24) |
 | Target SDK | 36 |
 | Architectures | `arm64-v8a` + `armeabi-v7a` |
-| Permissions | INTERNET, CAMERA, POST_NOTIFICATIONS, VIBRATE |
+| Permissions | `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS`, `VIBRATE`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `USE_BIOMETRIC`, `USE_FINGERPRINT`, `SYSTEM_ALERT_WINDOW`, the storage permissions capped at `maxSdkVersion=32`, plus the Firebase-messaging and battery-badge permissions |
 | **RECORD_AUDIO** | **absent** — the app never records audio |
 | JavaScript | bundled inside the APK — the app loads no code from a server |
 | API | `https://tutortrack.enzonic.dev/api`, baked in at build time |
