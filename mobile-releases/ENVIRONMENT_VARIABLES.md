@@ -51,9 +51,13 @@ If `RandomNumberGenerator.Create().GetBytes` is not available on your
 PowerShell, use:
 
 ```powershell
-$new = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
+$alphabet = @((48..57) + (65..90) + (97..122))
+$new = -join (1..32 | ForEach-Object { [char]$alphabet[(Get-Random -Maximum $alphabet.Count)] })
 Set-Clipboard -Value $new
 ```
+
+(`Get-Random -Unique` does not exist in Windows PowerShell 5.1 — this form
+works on 5.1 and on PowerShell 7.)
 
 **Step 2 — set it in the panel.** Enzonic → your TutorTrack application →
 **Startup → Environment variables** → set `MODERATOR_PASSWORD` to the value in
